@@ -60,7 +60,8 @@ como un único contenedor FrankenPHP:
 ### 1. Base de datos TiDB Cloud Starter
 
 1. Crea un cluster **TiDB Cloud Starter** (MySQL compatible, TLS obligatorio y
-   sin tarjeta). La región `us-east-1` es la más cercana a `iad1` de Vercel.
+   sin tarjeta). Si el cluster está en `sa-east-1` (São Paulo), `vercel.json`
+   apunta a `gru1` para minimizar la latencia.
 2. En **Connect** copia host, puerto `4000`, usuario y base. El usuario suele
    incluir un prefijo, por ejemplo `xxxxxxxx.root`.
 3. La base puede llamarse `sakai_sound`; el script de migración la crea si falta.
@@ -99,18 +100,20 @@ existe y el ajuste se ignora.
   MySQL debe poder leer y escribir las tablas; también necesita permiso para
   crear las tablas auxiliares `php_sesiones` y `upload_chunks` si aún no existen.
 3. Define las variables en **Settings → Environment Variables** para
-   **Production** y **Preview**:
+   **Production** y **Preview** (si usas la integración oficial de TiDB Cloud en
+   Vercel, las variables `TIDB_HOST`, `TIDB_PORT`, `TIDB_DATABASE`, `TIDB_USER`,
+   `TIDB_PASSWORD` y `DATABASE_URL` también se reconocen automáticamente):
 
 | Variable | Valor |
 | --- | --- |
-| `DB_HOST` | Host de TiDB Cloud |
+| `DB_HOST` | `gateway01.sa-east-1.prod.aws.tidbcloud.com` |
 | `DB_PORT` | `4000` |
-| `DB_NAME` | `sakai_sound` |
-| `DB_USER` | Usuario de TiDB Cloud |
+| `DB_NAME` | `sakai-sound-db` (o la base creada en TiDB) |
+| `DB_USER` | `248hFLc1DeBrWpg.root` |
 | `DB_PASSWORD` | Contraseña de TiDB Cloud |
-| `DB_TXN_ENTRY_SIZE_LIMIT` | `125829120` (TiDB; opcional en otros MySQL) |
-| `DB_SSL_VERIFY` | `1` (opcional; el TLS se activa solo para `*.tidbcloud.com`) |
-| `SESSION_DRIVER` | `database` |
+| `DB_TXN_ENTRY_SIZE_LIMIT` | `125829120` (automático en `*.tidbcloud.com`; `0` para desactivar) |
+| `DB_SSL_VERIFY` | `1` (TLS activo automáticamente para `*.tidbcloud.com`) |
+| `SESSION_DRIVER` | `database` (activo por defecto en el contenedor de Vercel) |
 | `YOUTUBE_API_KEY` | Clave de YouTube Data API v3 |
 | `YOUTUBE_REGION` | `BR` |
 | `YOUTUBE_LANGUAGE` | `es` |
@@ -306,10 +309,10 @@ Obtén una clave en [Musixmatch Developer](https://developer.musixmatch.com/). E
 ```dotenv
 # En Vercel configura estas mismas variables en el panel del proyecto.
 # En local puedes seguir usando DB_* dentro de .env.
-# DB_HOST=gateway01.us-east-1.prod.aws.tidbcloud.com
+# DB_HOST=gateway01.sa-east-1.prod.aws.tidbcloud.com
 # DB_PORT=4000
 # DB_NAME=sakai_sound
-# DB_USER=...
+# DB_USER=248hFLc1DeBrWpg.root
 # DB_PASSWORD=...
 # DB_TXN_ENTRY_SIZE_LIMIT=125829120
 # SESSION_DRIVER=database

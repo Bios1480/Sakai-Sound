@@ -44,10 +44,19 @@ final class Api
         } catch (Throwable $exception) {
             self::logUnexpectedException($exception);
 
+            if (self::isSchemaMissing($exception)) {
+                self::json([
+                    'success' => false,
+                    'message' => 'La base de datos está conectada, pero faltan tablas del esquema. Importa database/schema.sql antes de usar la aplicación.',
+                    'code' => 'database_schema_missing',
+                    'errorId' => self::$requestId,
+                ], 503);
+            }
+
             if (self::isDatabaseUnavailable($exception)) {
                 self::json([
                     'success' => false,
-                    'message' => 'El servidor no pudo conectar con la base de datos. Revisa DB_HOST, DB_PORT y las credenciales en las variables de entorno del servidor (o en el .env local) y que MySQL esté activo.',
+                    'message' => 'El servidor no pudo conectar con la base de datos. Revisa DB_HOST, DB_PORT y las credenciales en las variables de entorno del servidor (o en el .env local) y que MySQL/TiDB esté activo.',
                     'code' => 'database_unavailable',
                     'errorId' => self::$requestId,
                 ], 503);
@@ -118,12 +127,39 @@ final class Api
             if ($current instanceof \RuntimeException && (
                 str_starts_with($message, 'No se pudo conectar a MySQL')
                 || str_starts_with($message, 'Falta DB_USER')
+                || str_starts_with($message, 'Falta DB_HOST')
                 || str_starts_with($message, 'DB_PORT debe ser')
             )) {
                 return true;
             }
 
-            if ($current instanceof \PDOException && preg_match('/\[(2002|2003|2006|2013|1044|1045|1049|1130)\]/', $message) === 1) {
+            if ($current instanceof \PDOException) {
+                $driverCode = (int) ($current->errorInfo[1] ?? 0);
+
+                if (in_array($driverCode, [1040, 1044, 1045, 1049, 1130, 1203, 2002, 2003, 2006, 2013, 2026, 3159], true)) {
+                    return true;
+                }
+
+                if (preg_match('/\[(1040|1044|1045|1049|1130|1203|2002|2003|2006|2013|2026|3159)\]/', $message) === 1) {
+                    return true;
+                }
+            }
+        }
+
+        return false;
+    }
+
+    private static function isSchemaMissing(Throwable $exception): bool
+    {
+        for ($current = $exception; $current !== null; $current = $current->getPrevious()) {
+            if (!$current instanceof \PDOException) {
+                continue;
+            }
+
+            $sqlState = strtoupper((string) ($current->errorInfo[0] ?? $current->getCode()));
+            $driverCode = (int) ($current->errorInfo[1] ?? 0);
+
+            if ($sqlState === '42S02' || $driverCode === 1146) {
                 return true;
             }
         }

@@ -41,6 +41,8 @@ try {
         'SELECT DATABASE() AS database_name, @@port AS server_port, VERSION() AS server_version,
                 USER() AS connection_user, CURRENT_USER() AS authenticated_user'
     )->fetch(PDO::FETCH_ASSOC);
+    $sslStatus = $pdo->query("SHOW STATUS LIKE 'Ssl_cipher'")->fetch(PDO::FETCH_ASSOC);
+    $sslCipher = is_array($sslStatus) ? trim((string) ($sslStatus['Value'] ?? '')) : '';
 
     $report['connection'] = [
         'configured_host' => (string) $config['host'],
@@ -51,6 +53,8 @@ try {
         'server_version' => (string) ($server['server_version'] ?? ''),
         'connection_user' => (string) ($server['connection_user'] ?? ''),
         'authenticated_user' => (string) ($server['authenticated_user'] ?? ''),
+        'ssl_active' => $sslCipher !== '',
+        'ssl_cipher' => $sslCipher,
         'database_matches_config' => (string) ($server['database_name'] ?? '') === (string) $config['name'],
         'note_port' => 'El puerto configurado puede diferir del puerto interno del servidor si existe un proxy o socket gestionado por el hosting.',
     ];

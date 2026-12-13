@@ -18,6 +18,19 @@ final class Env
         'DB_NAME',
         'DB_USER',
         'DB_PASSWORD',
+        'DB_SSL_CA',
+        'DB_SSL_MODE',
+    ];
+
+    /** @var array<string, list<string>> */
+    private const KEY_ALIASES = [
+        'DB_HOST' => ['TIDB_HOST', 'MYSQL_HOST', 'MYSQLHOST'],
+        'DB_PORT' => ['TIDB_PORT', 'MYSQL_PORT', 'MYSQLPORT'],
+        'DB_NAME' => ['TIDB_DATABASE', 'TIDB_DB', 'MYSQL_DATABASE', 'MYSQLDATABASE'],
+        'DB_USER' => ['TIDB_USER', 'TIDB_USERNAME', 'MYSQL_USER', 'MYSQLUSER'],
+        'DB_PASSWORD' => ['TIDB_PASSWORD', 'MYSQL_PASSWORD', 'MYSQLPASSWORD'],
+        'DB_SSL_CA' => ['TIDB_SSL_CA', 'MYSQL_SSL_CA'],
+        'DB_SSL_MODE' => ['TIDB_SSL_MODE', 'MYSQL_SSL_MODE'],
     ];
 
     /** @var array<string, string> */
@@ -100,6 +113,12 @@ final class Env
             return $systemValue;
         }
 
+        $systemAlias = self::aliasValue($key, true);
+
+        if ($systemAlias !== null) {
+            return $systemAlias;
+        }
+
         if (self::isDatabaseKey($key)) {
             $fromUrl = self::databaseUrlValue(
                 $key,
@@ -115,6 +134,12 @@ final class Env
             return self::$values[$key];
         }
 
+        $localAlias = self::aliasValue($key, false);
+
+        if ($localAlias !== null) {
+            return $localAlias;
+        }
+
         if (self::isDatabaseKey($key)) {
             $fromUrl = self::databaseUrlValue(
                 $key,
@@ -127,6 +152,21 @@ final class Env
         }
 
         return $default;
+    }
+
+    private static function aliasValue(string $key, bool $fromServer): ?string
+    {
+        foreach (self::KEY_ALIASES[$key] ?? [] as $alias) {
+            $value = $fromServer
+                ? self::externalValue($alias)
+                : (self::$values[$alias] ?? null);
+
+            if ($value !== null && trim($value) !== '') {
+                return trim($value);
+            }
+        }
+
+        return null;
     }
 
     public static function required(string $key): string
@@ -223,6 +263,10 @@ final class Env
             }
         }
 
+        if (isset($parts['query'])) {
+            $values += self::parseDatabaseQuery((string) $parts['query']);
+        }
+
         return $values;
     }
 
@@ -234,7 +278,10 @@ final class Env
         }
 
         $rest = substr($url, strlen($matches[0]));
-        $rest = preg_split('/[?#]/', $rest, 2)[0] ?? $rest;
+        $fragmentSplit = explode('#', $rest, 2)[0];
+        $querySplit = explode('?', $fragmentSplit, 2);
+        $rest = $querySplit[0];
+        $query = $querySplit[1] ?? '';
 
         $authority = $rest;
         $path = '';
@@ -308,6 +355,43 @@ final class Env
 
         if ($name !== '') {
             $values['DB_NAME'] = $name;
+        }
+
+        if ($query !== '') {
+            $values += self::parseDatabaseQuery($query);
+        }
+
+        return $values;
+    }
+
+    /** @return array<string, string> */
+    private static function parseDatabaseQuery(string $query): array
+    {
+        parse_str($query, $params);
+
+        if (!is_array($params)) {
+            return [];
+        }
+
+        $values = [];
+        $sslMode = $params['ssl-mode'] ?? $params['sslmode'] ?? null;
+
+        if (is_string($sslMode) && trim($sslMode) !== '') {
+            $values['DB_SSL_MODE'] = strtolower(trim($sslMode));
+        } elseif (isset($params['sslaccept']) && is_string($params['sslaccept'])) {
+            $accept = strtolower(trim($params['sslaccept']));
+
+            if ($accept === 'strict') {
+                $values['DB_SSL_MODE'] = 'verify_identity';
+            } elseif ($accept !== '') {
+                $values['DB_SSL_MODE'] = $accept;
+            }
+        }
+
+        $sslCa = $params['ssl_ca'] ?? $params['sslca'] ?? $params['sslrootcert'] ?? null;
+
+        if (is_string($sslCa) && trim($sslCa) !== '') {
+            $values['DB_SSL_CA'] = trim($sslCa);
         }
 
         return $values;

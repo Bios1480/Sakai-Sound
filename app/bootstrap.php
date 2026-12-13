@@ -29,7 +29,7 @@ spl_autoload_register(static function (string $class): void {
 
 Sakai\Config\Env::load(SAKAI_ROOT);
 
-if (PHP_SAPI !== 'cli') {
+if (PHP_SAPI !== 'cli' && !defined('SAKAI_SKIP_SESSION')) {
     ini_set('display_errors', '0');
     ini_set('log_errors', '1');
     ini_set('session.use_only_cookies', '1');
@@ -42,7 +42,8 @@ if (PHP_SAPI !== 'cli') {
 
     session_name('SAKAISOUNDSESSID');
 
-    $sessionDriver = strtolower(trim((string) Sakai\Config\Env::get('SESSION_DRIVER', 'files')));
+    $defaultDriver = Sakai\Config\Env::get('VERCEL') !== null ? 'database' : 'files';
+    $sessionDriver = strtolower(trim((string) Sakai\Config\Env::get('SESSION_DRIVER', $defaultDriver)));
 
     if ($sessionDriver === 'database') {
         // La cookie dura 30 días; la sesión en la base de datos debe durar lo
@@ -64,6 +65,9 @@ if (PHP_SAPI !== 'cli') {
     if (session_status() !== PHP_SESSION_ACTIVE) {
         session_start();
     }
-}
 
-unset($https);
+    unset($https, $defaultDriver, $sessionDriver);
+} elseif (PHP_SAPI !== 'cli') {
+    ini_set('display_errors', '0');
+    ini_set('log_errors', '1');
+}

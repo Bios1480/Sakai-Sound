@@ -19,11 +19,14 @@ WORKDIR /app
 # en el repositorio local. La migración se ejecuta fuera del contenedor.
 COPY app ./app
 COPY public ./public
-COPY Caddyfile /etc/caddy/Caddyfile
+COPY Caddyfile /etc/frankenphp/Caddyfile
 COPY docker/php.ini /usr/local/etc/php/conf.d/99-sakai-sound.ini
 
-# SERVER_ROOT lo consume el Caddyfile; PORT lo inyecta Vercel (80 por defecto).
+# SERVER_ROOT y PORT los consume el Caddyfile; Vercel puede sobreescribir PORT en tiempo de ejecución.
 ENV SERVER_ROOT=/app/public \
-    SERVER_NAME=:80
+    PORT=80 \
+    SESSION_DRIVER=database
 
 EXPOSE 80
+
+CMD ["frankenphp", "run", "--config", "/etc/frankenphp/Caddyfile"]

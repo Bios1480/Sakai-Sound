@@ -11,6 +11,10 @@ declare(strict_types=1);
  */
 final class Database
 {
+    private const DEFAULT_CONNECT_TIMEOUT_SECONDS = 10;
+
+    private const MAX_CONNECT_ATTEMPTS = 3;
+
     private static ?PDO $connection = null;
 
     private static ?PDO $serverConnection = null;
@@ -27,17 +31,21 @@ final class Database
 
         $port = Env::get('DB_PORT', '3306');
 
-        if ($port === null || !ctype_digit($port)) {
+        if ($port === null || !ctype_digit($port) || (int) $port < 1 || (int) $port > 65535) {
             throw new RuntimeException('DB_PORT debe ser un número de puerto válido.');
         }
 
         self::$config = [
-            'host' => Env::get('DB_HOST', '127.0.0.1') ?? '127.0.0.1',
+            'host' => trim((string) Env::get('DB_HOST', '127.0.0.1')),
             'port' => (int) $port,
-            'name' => Env::get('DB_NAME', 'sakai_sound') ?? 'sakai_sound',
-            'user' => Env::get('DB_USER', '') ?? '',
-            'password' => Env::get('DB_PASSWORD', '') ?? '',
+            'name' => trim((string) Env::get('DB_NAME', 'sakai_sound')),
+            'user' => trim((string) Env::get('DB_USER', '')),
+            'password' => (string) (Env::get('DB_PASSWORD', '') ?? ''),
         ];
+
+        if (self::$config['host'] === '') {
+            throw new RuntimeException('Falta DB_HOST en la configuración.');
+        }
 
         if (self::$config['user'] === '') {
             throw new RuntimeException('Falta DB_USER en la configuración.');
@@ -91,16 +99,23 @@ final class Database
     {
         self::$connection = null;
         self::$serverConnection = null;
+        self::$config = null;
     }
 
     private static function createPdo(string $dsn, string $user, string $password, string $context): PDO
     {
+        $timeout = Env::get('DB_CONNECT_TIMEOUT');
+        $connectTimeout = ($timeout !== null && ctype_digit($timeout))
+            ? max(1, min(60, (int) $timeout))
+            : self::DEFAULT_CONNECT_TIMEOUT_SECONDS;
+
         $options = [
             PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION,
             PDO::ATTR_DEFAULT_FETCH_MODE => PDO::FETCH_ASSOC,
             PDO::ATTR_EMULATE_PREPARES => false,
             PDO::ATTR_STRINGIFY_FETCHES => false,
             PDO::ATTR_PERSISTENT => false,
+            PDO::ATTR_TIMEOUT => $connectTimeout,
         ];
 
         $sslCa = self::sslCaBundle();
@@ -113,20 +128,63 @@ final class Database
             }
         }
 
-        try {
-            $pdo = new PDO($dsn, $user, $password, $options);
-            $pdo->exec("SET NAMES utf8mb4 COLLATE utf8mb4_unicode_ci");
-            self::applyTidbRowLimit($pdo);
+        $lastException = null;
 
-            return $pdo;
-        } catch (PDOException $exception) {
-            // El mensaje de PDO no incluye la contraseña; nunca se registra el valor.
-            throw new RuntimeException(
-                sprintf('No se pudo conectar a MySQL en %s: %s', $context, $exception->getMessage()),
-                0,
-                $exception
-            );
+        for ($attempt = 1; $attempt <= self::MAX_CONNECT_ATTEMPTS; $attempt++) {
+            try {
+                $pdo = new PDO($dsn, $user, $password, $options);
+                $pdo->exec("SET NAMES utf8mb4 COLLATE utf8mb4_unicode_ci");
+                $pdo->exec("SET time_zone = '+00:00'");
+                self::applyTidbRowLimit($pdo);
+
+                return $pdo;
+            } catch (PDOException $exception) {
+                $lastException = $exception;
+
+                if ($attempt < self::MAX_CONNECT_ATTEMPTS && self::isTransientConnectionError($exception)) {
+                    usleep($attempt * 250000);
+                    continue;
+                }
+
+                break;
+            }
         }
+
+        // El mensaje de PDO no incluye la contraseña; nunca se registra el valor.
+        throw new RuntimeException(
+            sprintf(
+                'No se pudo conectar a MySQL en %s: %s',
+                $context,
+                $lastException instanceof PDOException ? $lastException->getMessage() : 'error desconocido'
+            ),
+            0,
+            $lastException
+        );
+    }
+
+    private static function isTransientConnectionError(PDOException $exception): bool
+    {
+        $driverCode = (int) ($exception->errorInfo[1] ?? 0);
+
+        if (in_array($driverCode, [2002, 2003, 2006, 2013, 1105, 9005], true)) {
+            return true;
+        }
+
+        $sqlState = strtoupper((string) ($exception->errorInfo[0] ?? $exception->getCode()));
+
+        if ($sqlState === '08S01') {
+            return true;
+        }
+
+        $message = strtolower($exception->getMessage());
+
+        foreach (['timed out', 'gone away', 'lost connection', 'connection reset', 'broken pipe', 'try again'] as $needle) {
+            if (str_contains($message, $needle)) {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     /**
@@ -138,14 +196,24 @@ final class Database
         $configured = trim((string) Env::get('DB_SSL_CA', ''));
 
         if ($configured !== '') {
-            return $configured;
+            if (str_contains($configured, 'BEGIN CERTIFICATE')) {
+                $pemPath = self::writeTempCaPem($configured);
+
+                if ($pemPath !== null) {
+                    return $pemPath;
+                }
+            } elseif (is_file($configured) && is_readable($configured)) {
+                return $configured;
+            } else {
+                error_log('[Sakai-Sound DB] DB_SSL_CA no apunta a un archivo legible; se usará el bundle del sistema.');
+            }
         }
 
         $mode = strtolower(trim((string) Env::get('DB_SSL_MODE', '')));
         $host = strtolower((string) self::config()['host']);
         $isTidb = str_ends_with($host, '.tidbcloud.com');
 
-        if (!$isTidb && !in_array($mode, ['require', 'required', 'verify', 'verify_identity'], true)) {
+        if (!$isTidb && !in_array($mode, ['require', 'required', 'verify', 'verify_identity', 'strict'], true)) {
             return null;
         }
 
@@ -162,6 +230,22 @@ final class Database
         return null;
     }
 
+    private static function writeTempCaPem(string $pem): ?string
+    {
+        $normalized = str_replace(["\\r\\n", "\\n", "\r\n"], "\n", trim($pem)) . "\n";
+        $path = rtrim(sys_get_temp_dir(), "\\/") . DIRECTORY_SEPARATOR . 'sakai-tidb-ca.pem';
+
+        if (is_file($path) && is_readable($path) && @file_get_contents($path) === $normalized) {
+            return $path;
+        }
+
+        if (@file_put_contents($path, $normalized, LOCK_EX) === false) {
+            return null;
+        }
+
+        return $path;
+    }
+
     private static function sslVerify(): bool
     {
         $value = strtolower(trim((string) Env::get('DB_SSL_VERIFY', '1')));
@@ -175,13 +259,18 @@ final class Database
      */
     private static function applyTidbRowLimit(PDO $pdo): void
     {
-        $value = Env::get('DB_TXN_ENTRY_SIZE_LIMIT', '0');
+        $raw = Env::get('DB_TXN_ENTRY_SIZE_LIMIT');
 
-        if ($value === null || !ctype_digit($value)) {
+        if ($raw === null) {
+            $host = strtolower((string) self::config()['host']);
+            $raw = str_ends_with($host, '.tidbcloud.com') ? '125829120' : '0';
+        }
+
+        if (!ctype_digit($raw)) {
             return;
         }
 
-        $limit = (int) $value;
+        $limit = (int) $raw;
 
         if ($limit < 1) {
             return;
