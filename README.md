@@ -1,6 +1,6 @@
 # Sakai-Sound
 
-> **Despliegue actual (Render):** la configuración preparada para Render está en `Dockerfile`, `render.yaml` y `RENDER_DEPLOY.md`. La sección histórica de Vercel más abajo se conserva como referencia, pero no es el procedimiento de despliegue actual. Las letras utilizan LRCLIB y no requieren API Key.
+> **Despliegue Vercel:** usa el contenedor FrankenPHP definido en `Dockerfile.vercel` y la configuración de esta guía. Render también está soportado mediante `Dockerfile` y `render.yaml`. Las letras utilizan LRCLIB y no requieren API Key.
 
 
 
@@ -92,7 +92,13 @@ existe y el ajuste se ignora.
 
 1. Importa `Bios1480/Sakai-Sound` en Vercel o ejecuta `vercel` desde la raíz. No
    subas el `.env` real.
-2. Define las variables en **Settings → Environment Variables** para
+2. Inicializa la base de datos antes del primer despliegue. Si migras una base
+  existente, el paso anterior aplica el esquema. Para una base vacía, importa
+  `database/schema.sql` desde la consola SQL del proveedor. El contenedor no
+  incluye `database/` ni ejecuta migraciones durante el arranque. El usuario
+  MySQL debe poder leer y escribir las tablas; también necesita permiso para
+  crear las tablas auxiliares `php_sesiones` y `upload_chunks` si aún no existen.
+3. Define las variables en **Settings → Environment Variables** para
    **Production** y **Preview**:
 
 | Variable | Valor |
@@ -102,7 +108,7 @@ existe y el ajuste se ignora.
 | `DB_NAME` | `sakai_sound` |
 | `DB_USER` | Usuario de TiDB Cloud |
 | `DB_PASSWORD` | Contraseña de TiDB Cloud |
-| `DB_TXN_ENTRY_SIZE_LIMIT` | `125829120` |
+| `DB_TXN_ENTRY_SIZE_LIMIT` | `125829120` (TiDB; opcional en otros MySQL) |
 | `DB_SSL_VERIFY` | `1` (opcional; el TLS se activa solo para `*.tidbcloud.com`) |
 | `SESSION_DRIVER` | `database` |
 | `YOUTUBE_API_KEY` | Clave de YouTube Data API v3 |
@@ -110,9 +116,11 @@ existe y el ajuste se ignora.
 | `YOUTUBE_LANGUAGE` | `es` |
 | `MUSIXMATCH_API_KEY` | Opcional, solo si se usan letras |
 
-3. Despliega primero **Preview** y revisa los logs. Prueba registro, login,
+4. Despliega primero **Preview** y revisa los logs. `https://<dominio>/api/health.php`
+  debe devolver HTTP 200 con `"database":"ok"`; un fallo de conexión devuelve
+  HTTP 503. Prueba registro, login,
    subida de una canción, reproducción con `Range`, playlists y cierre de sesión.
-4. Si Preview está sano, promueve a **Production**.
+5. Si Preview está sano, promueve a **Production**.
 
 ### Subidas por fragmentos
 
