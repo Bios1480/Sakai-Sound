@@ -1,0 +1,2 @@
+# Esquema, scripts CLI y pruebas no deben servirse por HTTP.
+Require all denied

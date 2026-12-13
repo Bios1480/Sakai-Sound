@@ -1,0 +1,31 @@
+services:
+  - type: web
+    name: sakai-sound
+    runtime: docker
+    plan: free
+    dockerfilePath: ./Dockerfile
+    dockerContext: .
+    healthCheckPath: /api/health.php
+    envVars:
+      - key: SESSION_DRIVER
+        value: database
+      - key: DB_HOST
+        sync: false
+      - key: DB_PORT
+        value: "4000"
+      - key: DB_NAME
+        sync: false
+      - key: DB_USER
+        sync: false
+      - key: DB_PASSWORD
+        sync: false
+      - key: DB_SSL_VERIFY
+        value: "1"
+      - key: DB_TXN_ENTRY_SIZE_LIMIT
+        value: "125829120"
+      - key: YOUTUBE_API_KEY
+        sync: false
+      - key: YOUTUBE_REGION
+        value: BR
+      - key: YOUTUBE_LANGUAGE
+        value: es

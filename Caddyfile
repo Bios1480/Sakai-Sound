@@ -1,0 +1,17 @@
+{
+    skip_install_trust
+    auto_https off
+    frankenphp
+}
+
+:{$PORT:10000} {
+    root * {$SERVER_ROOT:/app/public}
+
+    @hidden path /.env /.git* /.ht* /app/* /database/*
+    respond @hidden 404
+
+    @static path /assets/*
+    encode @static zstd br gzip
+
+    php_server
+}

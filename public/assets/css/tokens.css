@@ -1,0 +1,187 @@
+:root {
+  color-scheme: dark;
+
+  --theme-background: #101114;
+  --theme-surface: #181a1f;
+  --theme-surface-elevated: #252830;
+  --theme-text: #f1f1f2;
+  --theme-text-secondary: #a1a1aa;
+  --theme-border: #30323a;
+  --theme-accent: #ff7043;
+  --theme-playback-accent: #ff7043;
+  --theme-font-ui: Inter, "Segoe UI", sans-serif;
+  --theme-font-display: "Space Grotesk", Inter, sans-serif;
+  --theme-transparency: 100%;
+  --theme-blur: 0px;
+  --theme-shadow-opacity: .08;
+  --theme-radius: 12px;
+  --theme-card-gap: 10px;
+  --theme-card-padding: 13px;
+  --theme-spacing: 1;
+
+  --color-background: var(--user-color-background, var(--theme-background));
+  --color-surface: var(--user-color-surface, var(--theme-surface));
+  --color-surface-elevated: var(--user-color-surface-elevated, var(--theme-surface-elevated));
+  --color-text: var(--user-color-text, var(--theme-text));
+  --color-text-secondary: var(--user-color-text-secondary, var(--theme-text-secondary));
+  --color-border: var(--user-color-border, var(--theme-border));
+  --color-accent: var(--user-color-accent, var(--theme-accent));
+  --playback-accent: var(--theme-playback-accent);
+  --ui-transparency: var(--user-transparency, var(--theme-transparency));
+  --ui-blur: var(--user-blur, var(--theme-blur));
+  --ui-shadow-opacity: var(--user-shadow-opacity, var(--theme-shadow-opacity));
+  --ui-radius: var(--user-radius, var(--theme-radius));
+  --ui-font-scale: var(--user-font-scale, 1);
+  --ui-spacing-scale: var(--user-spacing-scale, var(--theme-spacing));
+  --font-ui: var(--user-font-family, var(--theme-font-ui));
+  --font-display: var(--theme-font-display);
+  --radius-small: calc(var(--ui-radius) * .66);
+  --radius-medium: var(--ui-radius);
+  --radius-large: calc(var(--ui-radius) * 1.5);
+  --card-gap: calc(var(--theme-card-gap) * var(--density-scale, 1) * var(--ui-spacing-scale));
+  --card-padding: calc(var(--theme-card-padding) * var(--density-scale, 1) * var(--ui-spacing-scale));
+
+  --background: var(--color-background);
+  --surface: var(--color-surface);
+  --surface-raised: var(--color-surface-elevated);
+  --text: var(--color-text);
+  --text-secondary: var(--color-text-secondary);
+  --text-muted: color-mix(in srgb, var(--color-text-secondary) 72%, var(--color-background));
+  --border: var(--color-border);
+  --accent: var(--color-accent);
+  --sidebar-width: 224px;
+  --header-height: 68px;
+  --player-height: 90px;
+  --radius-sm: var(--radius-small);
+  --radius-md: var(--radius-medium);
+  --radius-lg: var(--radius-large);
+  --ease: 160ms ease;
+}
+
+:root[data-theme="minimal"] {
+  --theme-background: #f2f3f5;
+  --theme-surface: #fafafa;
+  --theme-surface-elevated: #e8e9ec;
+  --theme-text: #202126;
+  --theme-text-secondary: #6d7077;
+  --theme-border: #dfe1e5;
+  --theme-accent: #262a30;
+  --theme-playback-accent: #262a30;
+  --theme-font-ui: Inter, "Segoe UI", sans-serif;
+  --theme-font-display: Inter, "Segoe UI", sans-serif;
+  --theme-transparency: 100%;
+  --theme-blur: 0px;
+  --theme-shadow-opacity: 0;
+  --theme-radius: 8px;
+  --theme-card-gap: 7px;
+  --theme-card-padding: 9px;
+  --theme-spacing: .9;
+}
+
+:root[data-theme="glassmorphism"] {
+  --theme-background: #0b1327;
+  --theme-surface: #1b2a44;
+  --theme-surface-elevated: #263c5c;
+  --theme-text: #edf5f5;
+  --theme-text-secondary: #a6b5ba;
+  --theme-border: #3c5159;
+  --theme-accent: #78d6cb;
+  --theme-playback-accent: #78d6cb;
+  --theme-transparency: 78%;
+  --theme-blur: 8px;
+  --theme-shadow-opacity: .22;
+  --theme-radius: 16px;
+  --theme-card-gap: 12px;
+  --theme-card-padding: 15px;
+}
+
+:root[data-theme="retro"] {
+  --theme-background: #1b1713;
+  --theme-surface: #28221b;
+  --theme-surface-elevated: #393027;
+  --theme-text: #f3eadc;
+  --theme-text-secondary: #c5b8a4;
+  --theme-border: #514434;
+  --theme-accent: #e8ad61;
+  --theme-playback-accent: #e8ad61;
+  --theme-font-ui: ui-monospace, "Cascadia Code", monospace;
+  --theme-font-display: ui-monospace, "Cascadia Code", monospace;
+  --theme-transparency: 100%;
+  --theme-blur: 0px;
+  --theme-shadow-opacity: .12;
+  --theme-radius: 3px;
+  --theme-card-gap: 8px;
+  --theme-card-padding: 11px;
+}
+
+:root[data-theme="cyberpunk"] {
+  --theme-background: #080c16;
+  --theme-surface: #111827;
+  --theme-surface-elevated: #1c2940;
+  --theme-text: #f2f2fa;
+  --theme-text-secondary: #aab2c2;
+  --theme-border: #374354;
+  --theme-accent: #ff4fd8;
+  --theme-playback-accent: #52e6f4;
+  --theme-transparency: 96%;
+  --theme-blur: 2px;
+  --theme-shadow-opacity: .15;
+  --theme-radius: 8px;
+  --theme-card-gap: 10px;
+  --theme-card-padding: 13px;
+}
+
+:root[data-theme="neon"] {
+  --theme-background: #10101a;
+  --theme-surface: #191929;
+  --theme-surface-elevated: #25253a;
+  --theme-text: #f4f1ff;
+  --theme-text-secondary: #b0abc4;
+  --theme-border: #3d3a56;
+  --theme-accent: #b69aff;
+  --theme-playback-accent: #4df3cf;
+  --theme-transparency: 98%;
+  --theme-blur: 1px;
+  --theme-shadow-opacity: .12;
+  --theme-radius: 13px;
+  --theme-card-gap: 11px;
+  --theme-card-padding: 14px;
+}
+
+:root[data-theme="monochrome"] {
+  --theme-background: #111111;
+  --theme-surface: #1a1a1a;
+  --theme-surface-elevated: #292929;
+  --theme-text: #f0f0f0;
+  --theme-text-secondary: #aaaaaa;
+  --theme-border: #393939;
+  --theme-accent: #dedede;
+  --theme-playback-accent: #dedede;
+  --theme-transparency: 100%;
+  --theme-blur: 0px;
+  --theme-shadow-opacity: .08;
+  --theme-radius: 10px;
+  --theme-card-gap: 10px;
+  --theme-card-padding: 13px;
+}
+
+:root[data-theme="custom"] {
+  --theme-background: #101114;
+  --theme-surface: #181a1f;
+  --theme-surface-elevated: #252830;
+  --theme-text: #f1f1f2;
+  --theme-text-secondary: #a1a1aa;
+  --theme-border: #30323a;
+  --theme-accent: #ff7043;
+  --theme-playback-accent: #ff7043;
+}
+
+.app-shell[data-density="compact"] { --density-scale: .8; }
+.app-shell[data-density="comfortable"] { --density-scale: 1; }
+.app-shell[data-player-style="compact"] { --player-height: 72px; }
+.app-shell[data-player-style="expanded"] { --player-height: 112px; }
+.app-shell[data-player-style="immersive"] { --player-height: 100vh; }
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { scroll-behavior: auto !important; animation-duration: .01ms !important; transition-duration: .01ms !important; }
+}

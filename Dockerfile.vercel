@@ -1,0 +1,29 @@
+# Imagen de producción para Vercel (Container preset).
+#
+# Vercel detecta Dockerfile.vercel en la raíz y ejecuta la imagen como una
+# Function. FrankenPHP sirve public/ como raíz web y ejecuta PHP con Caddy;
+# app/, database/ y .env nunca quedan accesibles por HTTP.
+FROM dunglas/frankenphp:1-php8.3
+
+# pdo_mysql es la única extensión imprescindible; mbstring y opcache mejoran el
+# rendimiento. ca-certificates permite validar el TLS obligatorio de TiDB Cloud.
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends ca-certificates \
+    && rm -rf /var/lib/apt/lists/* \
+    && install-php-extensions pdo_mysql mbstring opcache
+
+WORKDIR /app
+
+# Código de la aplicación. El documento raíz es /app/public.
+# database/ no se copia: no se usa en tiempo de ejecución y permanece privado
+# en el repositorio local. La migración se ejecuta fuera del contenedor.
+COPY app ./app
+COPY public ./public
+COPY Caddyfile /etc/caddy/Caddyfile
+COPY docker/php.ini /usr/local/etc/php/conf.d/99-sakai-sound.ini
+
+# SERVER_ROOT lo consume el Caddyfile; PORT lo inyecta Vercel (80 por defecto).
+ENV SERVER_ROOT=/app/public \
+    SERVER_NAME=:80
+
+EXPOSE 80

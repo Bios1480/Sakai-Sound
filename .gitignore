@@ -1,0 +1,16 @@
+# Archivo local de credenciales. No se sirve desde public/.
+# No debe subirse a control de versiones.
+.env
+.env.*
+!.env.example
+*.log
+
+# Backups y artefactos locales: nunca se versionan.
+backups/
+database/backups/
+*.sql.gz
+
+# Herramientas locales.
+.vercel
+node_modules/
+vendor/

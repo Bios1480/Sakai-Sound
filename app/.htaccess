@@ -1,0 +1,2 @@
+# La lógica privada del backend nunca debe servirse por HTTP.
+Require all denied

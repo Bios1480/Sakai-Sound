@@ -1,0 +1,11 @@
+.git
+.env
+.env.*
+!.env.example
+*.log
+node_modules
+vendor
+backups
+database/backups
+.DS_Store
+Thumbs.db

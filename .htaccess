@@ -1,0 +1,14 @@
+# Bloquea el acceso directo a archivos sensibles si el servidor
+# llegara a usar la raíz del proyecto como document root.
+<FilesMatch "^\.env(\..*)?$">
+    Require all denied
+</FilesMatch>
+
+<FilesMatch "^(composer\.(json|lock)|\.gitignore)$">
+    Require all denied
+</FilesMatch>
+
+# Defensa adicional por si el document root apunta a la raíz del proyecto.
+RedirectMatch 404 ^/(app|database)(/|$)
+
+Options -Indexes
