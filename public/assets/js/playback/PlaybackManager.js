@@ -171,8 +171,11 @@ export class PlaybackManager extends EventTarget {
   /**
    * Reproduce una pista en el reproductor externo. `sourceTracks` permite
    * reconstruir la cola; cuando no se pasa, se respeta la cola actual.
+   * `options.startAt`/`options.autoplay` los usa la restauración tras recargar.
    */
-  async playExternal(track, sourceTracks = null) {
+  async playExternal(track, sourceTracks = null, options = {}) {
+    const startAt = Number.isFinite(options.startAt) ? Math.max(0, options.startAt) : 0;
+    const autoplay = options.autoplay !== false;
     // (Re)monta el iframe: cambia de vídeo si hace falta y reutiliza el actual.
     if (typeof this.attachExternal === "function") await this.attachExternal(track);
     if (!this.external) throw new Error("El reproductor de YouTube no está disponible.");
@@ -186,9 +189,14 @@ export class PlaybackManager extends EventTarget {
     }
 
     this.emit("track", track);
-    if (typeof this.external.seekTo === "function") this.external.seekTo(0);
-    if (typeof this.external.play === "function") this.external.play();
-    this.externalState = 1;
+    if (typeof this.external.seekTo === "function") this.external.seekTo(startAt);
+    if (autoplay) {
+      if (typeof this.external.play === "function") this.external.play();
+      this.externalState = 1;
+    } else {
+      if (typeof this.external.pause === "function") this.external.pause();
+      this.externalState = 2;
+    }
     this.emit("state");
     this.startExternalTicker();
   }
@@ -271,6 +279,58 @@ export class PlaybackManager extends EventTarget {
       await this.audio.play();
     } catch (error) {
       this.emit("error", error);
+    }
+  }
+
+  /**
+   * Restaura una pista tras recargar la página: queda seleccionada en la
+   * posición guardada, sin crear historial nuevo. Si estaba sonando se
+   * intenta reanudar; si el navegador lo bloquea (sin gesto), queda en pausa
+   * en ese punto, lista para seguir con el botón de reproducción.
+   */
+  async restore(track, { queueTracks = null, position = 0, playing = false } = {}) {
+    if (!track) return;
+    if (track.youtubeId) {
+      return this.playExternal(track, queueTracks, { startAt: position, autoplay: playing });
+    }
+
+    this.setExternal(null);
+    const source = this.sourceFor(track);
+    if (this.objectUrl) URL.revokeObjectURL(this.objectUrl);
+    this.objectUrl = source.revoke ? source.url : null;
+    if (queueTracks) {
+      this.syncQueue(track, queueTracks);
+    } else {
+      this.currentTrack = track;
+      const index = this.queue.indexOf(track.id);
+      if (index >= 0) this.currentIndex = index;
+    }
+    this.audio.src = source.url;
+
+    const target = Number.isFinite(position) ? Math.max(0, position) : 0;
+    if (target > 0) {
+      const applyPosition = () => {
+        const duration = Number.isFinite(this.audio.duration) ? this.audio.duration : target;
+        try {
+          this.audio.currentTime = Math.min(target, duration);
+        } catch {
+          // Aún sin metadatos: `timeupdate` lo corregirá al cargar.
+        }
+        this.emit("time");
+      };
+      if (this.audio.readyState >= 1) applyPosition();
+      else this.audio.addEventListener("loadedmetadata", applyPosition, { once: true });
+    }
+
+    this.emit("track", track);
+    this.emit("state");
+    if (playing) {
+      try {
+        await this.audio.play();
+      } catch {
+        // Autoplay bloqueado por el navegador: se queda en pausa en `target`.
+      }
+      this.emit("state");
     }
   }
 

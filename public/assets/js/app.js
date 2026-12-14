@@ -1,5 +1,5 @@
 import { LibraryService } from "./services/LibraryService.js?v=15";
-import { PlaybackManager } from "./playback/PlaybackManager.js?v=8";
+import { PlaybackManager } from "./playback/PlaybackManager.js?v=9";
 import { ThemeService } from "./services/ThemeService.js?v=8";
 import { TrackCard, escapeHtml, formatTime } from "./components/TrackCard.js?v=9";
 import { SettingsPanel } from "./components/SettingsPanel.js?v=9";
@@ -748,6 +748,95 @@ function applyLanguagePreference() {
   renderQueue();
 }
 
+const PLAYBACK_STORAGE_KEY = "sakai-sound:playback-state";
+let lastPlaybackStateSave = 0;
+
+function clearSavedPlaybackState() {
+  try {
+    localStorage.removeItem(PLAYBACK_STORAGE_KEY);
+  } catch {
+    // Sin localStorage disponible: no hay nada que limpiar.
+  }
+}
+
+/**
+ * Guarda en localStorage la secuencia de reproducción (pista, cola, posición
+ * y modo) para que al recargar la página la barra recupere la canción en el
+ * mismo punto. Los guardados por tiempo se limitan a uno cada 2 s.
+ */
+function savePlaybackState(force = false) {
+  const now = Date.now();
+  if (!force && now - lastPlaybackStateSave < 2000) return;
+  lastPlaybackStateSave = now;
+
+  try {
+    if (!player.currentTrack || !getSong(player.currentTrack.id)) {
+      clearSavedPlaybackState();
+      return;
+    }
+    localStorage.setItem(PLAYBACK_STORAGE_KEY, JSON.stringify({
+      trackId: player.currentTrack.id,
+      queue: [...player.queue],
+      position: Number(player.currentTime) || 0,
+      paused: Boolean(player.paused),
+      shuffle: Boolean(player.shuffle),
+      repeat: player.repeat,
+      autoAdvance: Boolean(player.autoAdvance),
+      queueBehavior: player.queueBehavior,
+      savedAt: now
+    }));
+  } catch {
+    // localStorage no disponible (modo privado/cuota): se sigue sin persistir.
+  }
+}
+
+/**
+ * Restaura la secuencia guardada (si la pista sigue en la biblioteca). No
+ * crea historial: la reproducción continúa donde quedó, en pausa salvo que
+ * el navegador permita reanudarla automáticamente.
+ */
+async function restorePlaybackState() {
+  let saved = null;
+  try {
+    saved = JSON.parse(localStorage.getItem(PLAYBACK_STORAGE_KEY) || "null");
+  } catch {
+    saved = null;
+  }
+  if (!saved?.trackId) return;
+
+  const track = getSong(saved.trackId);
+  if (!track) {
+    clearSavedPlaybackState();
+    return;
+  }
+
+  const queueTracks = (Array.isArray(saved.queue) ? saved.queue : []).map(getSong).filter(Boolean);
+  if (!queueTracks.some(item => item.id === track.id)) queueTracks.unshift(track);
+
+  if (["off", "all", "one"].includes(saved.repeat)) player.repeat = saved.repeat;
+  if (["keep", "clear"].includes(saved.queueBehavior)) player.queueBehavior = saved.queueBehavior;
+  if (typeof saved.autoAdvance === "boolean") player.autoAdvance = saved.autoAdvance;
+  if (typeof saved.shuffle === "boolean") player.shuffle = saved.shuffle;
+
+  const shuffleButton = document.querySelector('[data-action="shuffle"]');
+  if (shuffleButton) shuffleButton.classList.toggle("is-on", player.shuffle);
+  const repeatButton = document.querySelector('[data-action="repeat"]');
+  if (repeatButton) {
+    repeatButton.classList.toggle("is-on", player.repeat !== "off");
+    repeatButton.setAttribute("aria-label", t(player.repeat === "off" ? "player.repeatOff" : player.repeat === "all" ? "player.repeatAll" : "player.repeatOne"));
+  }
+
+  try {
+    await player.restore(track, {
+      queueTracks,
+      position: Number(saved.position) || 0,
+      playing: saved.paused === false
+    });
+  } catch (error) {
+    console.warn("[Sakai-Sound] No se pudo restaurar la reproducción guardada.", error);
+  }
+}
+
 function applyCurrentPlaybackPreferences() {
   player.autoAdvance = themeService.get("playback.autoAdvance", true);
   player.shuffle = themeService.get("playback.shuffleDefault", false);
@@ -1156,6 +1245,7 @@ async function handleAction(action, target) {
     const scope = library.isAccount() ? t("dialog.fromAccount") : t("dialog.fromThisBrowser");
     if (!window.confirm(t("dialog.clearLibraryConfirm", { scope }))) return;
     player.cleanup();
+    clearSavedPlaybackState();
     await library.clear("songs");
     await library.clear("playlists");
     await refreshData();
@@ -1164,6 +1254,7 @@ async function handleAction(action, target) {
   } else if (action === "clear-local-data") {
     if (!window.confirm(t("dialog.clearLocalConfirm"))) return;
     player.cleanup();
+    clearSavedPlaybackState();
     await Promise.all(["songs", "playlists", "history", "settings"].map(store => library.clearLocal(store)));
     await refreshData();
     await themeService.load();
@@ -1539,7 +1630,14 @@ player.addEventListener("time", () => {
     .catch(() => {});
 });
 
-player.addEventListener("queue", renderQueue);
+player.addEventListener("queue", () => {
+  renderQueue();
+  savePlaybackState(true);
+});
+// Persistencia de la secuencia para sobrevivir a recargas de página.
+player.addEventListener("track", () => savePlaybackState(true));
+player.addEventListener("state", () => savePlaybackState(true));
+player.addEventListener("time", () => savePlaybackState());
 player.addEventListener("request-track", event => {
   playById(event.detail).catch(showError);
 });
@@ -1578,7 +1676,13 @@ document.addEventListener("keydown", event => {
   }
 });
 
-window.addEventListener("beforeunload", () => player.cleanup());
+window.addEventListener("beforeunload", () => {
+  savePlaybackState(true);
+  player.cleanup();
+});
+document.addEventListener("visibilitychange", () => {
+  if (document.visibilityState === "hidden") savePlaybackState(true);
+});
 
 async function init() {
   await library.open();
@@ -1586,6 +1690,7 @@ async function init() {
   await themeService.load();
   applyLanguagePreference();
   applyCurrentPlaybackPreferences();
+  await restorePlaybackState();
   renderPage();
   renderQueue();
 }
