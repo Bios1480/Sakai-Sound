@@ -190,6 +190,54 @@ final class LibraryService
         return $updated;
     }
 
+    /**
+     * Guarda un video de YouTube en la biblioteca del usuario para que pueda
+     * usarse como una canción más (playlists, favoritos e historial).
+     *
+     * @param array<string, mixed> $input
+     * @return array<string, mixed>
+     */
+    public function saveYouTube(int $userId, array $input): array
+    {
+        $videoId = trim((string) ($input['youtubeId'] ?? $input['youtubeVideoId'] ?? ''));
+
+        if (preg_match('/^[A-Za-z0-9_-]{5,64}$/', $videoId) !== 1) {
+            throw new ApiException('El identificador del video de YouTube no es válido.', 422);
+        }
+
+        // El título llega desde el cliente: se recorta para no rechazar la
+        // reproducción por un texto demasiado largo.
+        $title = Validator::title(Utf8::truncate(trim((string) ($input['title'] ?? '')), 200) ?: 'Video de YouTube');
+        $artist = Utf8::truncate(trim((string) ($input['artist'] ?? '')), 150) ?: 'YouTube';
+
+        $duration = filter_var(
+            $input['duration'] ?? null,
+            FILTER_VALIDATE_INT,
+            ['options' => ['min_range' => 0, 'max_range' => 43200]]
+        );
+        $duration = $duration === false ? null : $duration;
+
+        $current = $this->library->findYouTubeForUser($videoId, $userId);
+
+        if ($current === null) {
+            $musicId = $this->library->insertYouTubeMusic($userId, $title, $artist, $duration, $videoId);
+        } else {
+            $musicId = (int) $current['id'];
+            // Si la primera vez no conocíamos la duración, la completamos.
+            if ($duration !== null && $duration > 0 && (int) ($current['duration'] ?? 0) === 0) {
+                $this->library->updateYouTubeDuration($musicId, $userId, $duration);
+            }
+        }
+
+        $track = $this->library->findForUser($musicId, $userId);
+
+        if ($track === null) {
+            throw new ApiException('El video se guardó, pero no se pudo recuperar.', 500);
+        }
+
+        return $track;
+    }
+
     public function delete(int $userId, int $musicId): void
     {
         if (!$this->library->deleteMusic($musicId, $userId)) {

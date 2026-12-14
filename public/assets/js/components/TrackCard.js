@@ -22,7 +22,7 @@ function barsFor(id) {
 export function TrackCard(track, { favorite = false, currentId = "", progress = 0, showDelete = false, playlistId = "" } = {}) {
   const title = escapeHtml(track.title || "Sin título");
   const artist = escapeHtml(track.artist || "Artista desconocido");
-  const album = escapeHtml(track.album || "Sin álbum");
+  const album = escapeHtml(track.origin === "youtube" || track.youtubeId ? "YouTube" : (track.album || "Sin álbum"));
   const initials = escapeHtml((track.title || "♫").trim().slice(0, 1).toUpperCase());
   const bars = barsFor(track.id).map((height, index) =>
     `<i class="${index / 44 <= progress ? "played" : ""}" style="--bar:${height}%" data-seek="${index / 43}"></i>`

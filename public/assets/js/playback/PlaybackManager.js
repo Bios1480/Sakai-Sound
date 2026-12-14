@@ -11,12 +11,24 @@ export class PlaybackManager extends EventTarget {
     this.repeat = "off";
     this.autoAdvance = true;
     this.queueBehavior = "keep";
-    this.audio.volume = 0.8;
+    this.volume = 0.8;
+    this.audio.volume = this.volume;
+
+    // Reproductor externo (YouTube IFrame Player API). Cuando está activo, la
+    // barra delega play/pausa, tiempo, búsqueda y volumen a este objeto en
+    // lugar del <audio> local. Como la API de YouTube no emite `timeupdate`,
+    // el estado se sincroniza con `externalTicker`.
+    this.external = null;
+    this.externalTicker = null;
+    this.externalState = null;
+    // Lo asigna la app para (re)crear el reproductor de YouTube bajo demanda.
+    this.attachExternal = null;
+
     this.audio.addEventListener("timeupdate", () => this.emit("time"));
     this.audio.addEventListener("durationchange", () => this.emit("time"));
     this.audio.addEventListener("play", () => this.emit("state"));
     this.audio.addEventListener("pause", () => this.emit("state"));
-    this.audio.addEventListener("ended", () => this.onEnded());
+    this.audio.addEventListener("ended", () => this.handleEnded());
     this.audio.addEventListener("error", () => this.emit("error", new Error("El navegador no pudo reproducir este archivo de audio.")));
   }
 
@@ -24,7 +36,102 @@ export class PlaybackManager extends EventTarget {
     this.dispatchEvent(new CustomEvent(type, { detail }));
   }
 
+  // ---------------------------------------------------------------------
+  // Estado delegado (la barra siempre lee estos getters, nunca el <audio>)
+  // ---------------------------------------------------------------------
+  get isExternal() {
+    return Boolean(this.external);
+  }
+
+  get paused() {
+    return this.external ? Boolean(this.external.paused) : this.audio.paused;
+  }
+
+  get currentTime() {
+    if (this.external) return Number(this.external.currentTime) || 0;
+    return this.audio.currentTime;
+  }
+
+  get duration() {
+    if (this.external) return Number(this.external.duration) || 0;
+    return this.audio.duration;
+  }
+
+  /**
+   * Adjunta o retira el reproductor externo. Al adjuntarlo se pausa el audio
+   * local y se aplica el volumen actual; al retirarlo se detiene la
+   * sincronización de tiempo.
+   * @param {{paused: boolean, currentTime: number, duration: number, state?: number, play?: Function, pause?: Function, seekTo?: Function, setVolume?: Function}|null} media
+   */
+  setExternal(media) {
+    const next = media || null;
+    const changed = this.external !== next;
+
+    this.stopExternalTicker();
+    this.external = next;
+
+    if (changed) {
+      this.externalState = null;
+      if (next) {
+        this.audio.pause();
+        if (typeof next.setVolume === "function") next.setVolume(this.volume);
+        this.startExternalTicker();
+      }
+      this.emit("state");
+      return;
+    }
+
+    if (next) this.startExternalTicker();
+  }
+
+  startExternalTicker() {
+    if (this.externalTicker || !this.external) return;
+    this.externalTicker = window.setInterval(() => this.tickExternal(), 500);
+  }
+
+  stopExternalTicker() {
+    if (!this.externalTicker) return;
+    window.clearInterval(this.externalTicker);
+    this.externalTicker = null;
+  }
+
+  /** Sincroniza tiempo/estado del reproductor externo con la interfaz. */
+  tickExternal() {
+    const media = this.external;
+    if (!media) {
+      this.stopExternalTicker();
+      return;
+    }
+
+    this.emit("time");
+
+    const state = Number(media.state);
+    if (state === 0) {
+      // Vídeo terminado. `externalState` evita gestiones repetidas mientras
+      // la interfaz decide si hay una pista siguiente.
+      if (this.externalState === 0) return;
+      this.externalState = 0;
+      if (typeof media.pause === "function") media.pause();
+      this.stopExternalTicker();
+      this.handleEnded();
+      return;
+    }
+
+    if (state !== this.externalState) {
+      this.externalState = state;
+      this.emit("state");
+    }
+  }
+
+  handleEnded() {
+    this.onEnded().catch(error => this.emit("error", error));
+  }
+
   sourceFor(track) {
+    if (track?.youtubeId) {
+      throw new Error("Este video se reproduce desde YouTube, no desde un archivo de audio.");
+    }
+
     if (track?.audio instanceof Blob) {
       return { url: URL.createObjectURL(track.audio), revoke: true };
     }
@@ -36,10 +143,7 @@ export class PlaybackManager extends EventTarget {
     throw new Error("No se encontró el archivo de audio de esta canción.");
   }
 
-  async play(track, sourceTracks = [track]) {
-    const source = this.sourceFor(track);
-    if (this.objectUrl) URL.revokeObjectURL(this.objectUrl);
-    this.objectUrl = source.revoke ? source.url : null;
+  syncQueue(track, sourceTracks) {
     this.queue = sourceTracks.map(item => item.id);
     this.currentIndex = this.queue.indexOf(track.id);
     if (this.currentIndex < 0) {
@@ -47,11 +151,46 @@ export class PlaybackManager extends EventTarget {
       this.currentIndex = 0;
     }
     this.currentTrack = track;
+  }
+
+  async play(track, sourceTracks = [track]) {
+    if (track?.youtubeId) return this.playExternal(track, sourceTracks);
+
+    this.setExternal(null);
+    const source = this.sourceFor(track);
+    if (this.objectUrl) URL.revokeObjectURL(this.objectUrl);
+    this.objectUrl = source.revoke ? source.url : null;
+    this.syncQueue(track, sourceTracks);
     this.audio.src = source.url;
     this.audio.currentTime = 0;
     this.emit("track", track);
     await this.audio.play();
     this.emit("state");
+  }
+
+  /**
+   * Reproduce una pista en el reproductor externo. `sourceTracks` permite
+   * reconstruir la cola; cuando no se pasa, se respeta la cola actual.
+   */
+  async playExternal(track, sourceTracks = null) {
+    // (Re)monta el iframe: cambia de vídeo si hace falta y reutiliza el actual.
+    if (typeof this.attachExternal === "function") await this.attachExternal(track);
+    if (!this.external) throw new Error("El reproductor de YouTube no está disponible.");
+
+    if (sourceTracks) {
+      this.syncQueue(track, sourceTracks);
+    } else {
+      this.currentTrack = track;
+      const index = this.queue.indexOf(track.id);
+      if (index >= 0) this.currentIndex = index;
+    }
+
+    this.emit("track", track);
+    if (typeof this.external.seekTo === "function") this.external.seekTo(0);
+    if (typeof this.external.play === "function") this.external.play();
+    this.externalState = 1;
+    this.emit("state");
+    this.startExternalTicker();
   }
 
   async playQueued(id, songs) {
@@ -62,10 +201,39 @@ export class PlaybackManager extends EventTarget {
     await this.play(track, queuedTracks);
   }
 
+  seekToStart() {
+    if (this.external) {
+      if (typeof this.external.seekTo === "function") this.external.seekTo(0);
+      return;
+    }
+    this.audio.currentTime = 0;
+  }
+
+  pausePlayback() {
+    if (this.external) {
+      if (typeof this.external.pause === "function") this.external.pause();
+      return;
+    }
+    this.audio.pause();
+  }
+
+  async playback() {
+    if (this.external) {
+      if (typeof this.external.play === "function") this.external.play();
+      this.emit("state");
+      return;
+    }
+    try {
+      await this.audio.play();
+    } catch (error) {
+      this.emit("error", error);
+    }
+  }
+
   async step(direction) {
     if (!this.queue.length) return;
-    if (direction < 0 && this.audio.currentTime > 3) {
-      this.audio.currentTime = 0;
+    if (direction < 0 && this.currentTime > 3) {
+      this.seekToStart();
       return;
     }
     let next = this.currentIndex + direction;
@@ -76,8 +244,8 @@ export class PlaybackManager extends EventTarget {
     if (next < 0) next = this.repeat === "all" ? this.queue.length - 1 : 0;
     if (next >= this.queue.length) {
       if (this.repeat !== "all") {
-        this.audio.pause();
-        this.audio.currentTime = 0;
+        this.pausePlayback();
+        this.seekToStart();
         this.emit("state");
         return;
       }
@@ -89,6 +257,9 @@ export class PlaybackManager extends EventTarget {
 
   async loadNext(track) {
     if (!track) return;
+    if (track.youtubeId) return this.playExternal(track, null);
+
+    this.setExternal(null);
     const source = this.sourceFor(track);
     if (this.objectUrl) URL.revokeObjectURL(this.objectUrl);
     this.objectUrl = source.revoke ? source.url : null;
@@ -106,17 +277,17 @@ export class PlaybackManager extends EventTarget {
   async onEnded() {
     this.emit("ended", {
       track: this.currentTrack,
-      seconds: Number.isFinite(this.audio.duration) ? this.audio.duration : 0
+      seconds: Number.isFinite(this.duration) ? this.duration : 0
     });
 
     if (this.repeat === "one") {
-      this.audio.currentTime = 0;
-      try { await this.audio.play(); } catch (error) { this.emit("error", error); }
+      this.seekToStart();
+      await this.playback();
       return;
     }
     if (!this.autoAdvance) {
-      this.audio.pause();
-      this.audio.currentTime = 0;
+      this.pausePlayback();
+      this.seekToStart();
       this.emit("state");
       return;
     }
@@ -124,16 +295,41 @@ export class PlaybackManager extends EventTarget {
       this.queue = [];
       this.currentIndex = -1;
       this.currentTrack = null;
-      this.audio.removeAttribute("src");
+      if (this.external) {
+        this.pausePlayback();
+        this.seekToStart();
+        this.setExternal(null);
+      } else {
+        this.audio.removeAttribute("src");
+      }
       this.emit("queue");
       this.emit("state");
       return;
     }
     await this.step(1);
+    // Si la siguiente pista es local, el propio flujo retira el externo.
+    if (this.external) this.startExternalTicker();
   }
 
   toggle() {
     if (!this.currentTrack) return;
+
+    if (this.external) {
+      if (this.external.paused) {
+        if (typeof this.external.play === "function") this.external.play();
+      } else if (typeof this.external.pause === "function") {
+        this.external.pause();
+      }
+      this.emit("state");
+      return;
+    }
+
+    // El panel de YouTube se cerró: se vuelve a montar antes de reanudar.
+    if (this.currentTrack.youtubeId && typeof this.attachExternal === "function") {
+      this.playExternal(this.currentTrack).catch(error => this.emit("error", error));
+      return;
+    }
+
     if (this.audio.paused) {
       this.audio.play().catch(error => this.emit("error", error));
     } else {
@@ -142,11 +338,26 @@ export class PlaybackManager extends EventTarget {
   }
 
   seek(fraction) {
-    if (Number.isFinite(this.audio.duration)) this.audio.currentTime = fraction * this.audio.duration;
+    const value = Math.max(0, Math.min(1, Number(fraction) || 0));
+    if (this.external) {
+      const duration = Number(this.external.duration) || 0;
+      if (duration > 0 && typeof this.external.seekTo === "function") {
+        this.external.seekTo(value * duration);
+      }
+      return;
+    }
+    if (Number.isFinite(this.audio.duration)) this.audio.currentTime = value * this.audio.duration;
   }
 
   setVolume(value) {
-    this.audio.volume = Math.max(0, Math.min(1, Number(value)));
+    const parsed = Number(value);
+    if (Number.isFinite(parsed)) this.volume = Math.max(0, Math.min(1, parsed));
+
+    if (this.external) {
+      if (typeof this.external.setVolume === "function") this.external.setVolume(this.volume);
+      return;
+    }
+    this.audio.volume = this.volume;
   }
 
   addToQueue(track) {
@@ -173,6 +384,7 @@ export class PlaybackManager extends EventTarget {
   }
 
   cleanup() {
+    this.stopExternalTicker();
     this.audio.pause();
     if (this.objectUrl) URL.revokeObjectURL(this.objectUrl);
   }

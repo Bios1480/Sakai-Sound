@@ -1,4 +1,4 @@
-import { ApiClient } from "./ApiClient.js?v=14";
+import { ApiClient } from "./ApiClient.js?v=15";
 
 const DATABASE = "sakai-sound-local";
 const VERSION = 2;
@@ -314,6 +314,63 @@ export class LibraryService {
     });
 
     return data.track;
+  }
+
+  /**
+   * Guarda un video de YouTube como una canción más de la biblioteca para que
+   * pueda usarse en playlists, favoritos e historial.
+   *
+   * - Con cuenta: lo crea en la base de datos y devuelve el id definitivo.
+   * - Sin cuenta: lo guarda en el almacenamiento local con id `yt:<videoId>`.
+   *
+   * @param {{youtubeId: string, title?: string, artist?: string, duration?: number}} meta
+   * @return {Promise<Record<string, any>>}
+   */
+  async saveYouTubeTrack(meta) {
+    const youtubeId = String(meta.youtubeId || meta.youtubeVideoId || "");
+    if (!youtubeId) throw new Error("El video de YouTube no tiene identificador.");
+    const duration = Math.max(0, Math.round(Number(meta.duration) || 0));
+    const title = String(meta.title || "").trim() || "Video de YouTube";
+    const artist = String(meta.artist || "").trim() || "YouTube";
+
+    if (this.isAccount()) {
+      const data = await this.api.saveYouTubeTrack({ youtubeId, title, artist, duration });
+      if (!data?.track) throw new Error("El servidor no devolvió el video guardado.");
+      return data.track;
+    }
+
+    const localSongs = await this.getAll("songs");
+    const existing = localSongs.find(song => song.youtubeId === youtubeId);
+    if (existing) {
+      if (!Number(existing.duration) && duration > 0) {
+        existing.duration = duration;
+        existing.updatedAt = Date.now();
+        await this.put("songs", existing);
+      }
+      return existing;
+    }
+
+    const track = {
+      id: `yt:${youtubeId}`,
+      youtubeId,
+      title,
+      artist,
+      album: "Sin álbum",
+      duration,
+      genre: null,
+      format: "youtube",
+      type: null,
+      origin: "youtube",
+      favorite: false,
+      addedAt: Date.now(),
+      updatedAt: Date.now(),
+      remote: false,
+      streamUrl: null,
+      size: 0,
+      checksum: null
+    };
+    await this.put("songs", track);
+    return track;
   }
 
   async uploadSong(song) {

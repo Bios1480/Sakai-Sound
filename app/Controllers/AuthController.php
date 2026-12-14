@@ -71,6 +71,13 @@ final class AuthController
             session_start();
         }
 
+        // `Auth::logout()` borra la cookie de sesión y PHP ya no la vuelve a
+        // emitir en esta misma petición: sin este paso el token devuelto
+        // pertenecería a una sesión a la que el cliente no conserva acceso.
+        if (ini_get('session.use_cookies')) {
+            session_regenerate_id(true);
+        }
+
         Api::success([
             'authenticated' => false,
             'user' => null,

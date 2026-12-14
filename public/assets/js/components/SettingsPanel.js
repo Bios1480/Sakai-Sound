@@ -1,4 +1,4 @@
-import { escapeHtml } from "./TrackCard.js?v=7";
+import { escapeHtml } from "./TrackCard.js?v=8";
 
 const CATEGORIES = [
   ["account", "Cuenta", "◉"],

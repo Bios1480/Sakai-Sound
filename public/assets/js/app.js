@@ -1,7 +1,7 @@
-import { LibraryService } from "./services/LibraryService.js?v=14";
-import { PlaybackManager } from "./playback/PlaybackManager.js?v=7";
+import { LibraryService } from "./services/LibraryService.js?v=15";
+import { PlaybackManager } from "./playback/PlaybackManager.js?v=8";
 import { ThemeService } from "./services/ThemeService.js?v=7";
-import { TrackCard, escapeHtml, formatTime } from "./components/TrackCard.js?v=7";
+import { TrackCard, escapeHtml, formatTime } from "./components/TrackCard.js?v=8";
 import { SettingsPanel } from "./components/SettingsPanel.js?v=8";
 import { Router } from "./router.js?v=7";
 
@@ -39,6 +39,12 @@ let selectedLyrics = null;
 let lyricSearchRequest = 0;
 let youtubeEmbedPlayer = null;
 let youtubeApiPromise = null;
+// Vídeo cargado actualmente en el iframe (evita recrearlo sin necesidad).
+let youtubeLoadedVideoId = null;
+// Pistas de YouTube conocidas en esta sesión: permiten resolver la cola, las
+// playlists y los favoritos aunque la biblioteca aún no se haya recargado.
+const youtubeTracks = new Map();
+const youtubeById = new Map();
 let selectedPlaylistId = "";
 let selectedAlbum = "";
 let contextPanelMode = "queue";
@@ -76,7 +82,20 @@ function emptyState(title, message, action = "") {
 }
 
 function getSong(id) {
-  return songs.find(song => song.id === id);
+  const key = String(id);
+  const local = songs.find(song => String(song.id) === key);
+  if (local) return local;
+  // Videos de YouTube aún no insertados en `songs` (cola de resultados).
+  if (key.startsWith("yt:")) {
+    const videoId = key.slice(3);
+    const known = youtubeTracks.get(videoId);
+    if (known) return known;
+    // Se reconstruye desde los resultados de búsqueda para que la cola pueda
+    // avanzar (siguiente/anterior) aunque el vídeo todavía no se haya guardado.
+    const meta = youtubeResults.find(item => youtubeVideoIdFrom(item.id) === videoId);
+    if (meta) return buildYouTubeTrack(videoId, { title: meta.title, artist: meta.channel });
+  }
+  return youtubeById.get(key);
 }
 
 function sortedSongs(list = songs) {
@@ -88,8 +107,8 @@ function songList(list, options = {}) {
   return `<div class="track-list">${list.map(song => TrackCard(song, {
     favorite: Boolean(song.favorite),
     currentId: player.currentTrack?.id || "",
-    progress: song.id === player.currentTrack?.id && player.audio.duration
-      ? player.audio.currentTime / player.audio.duration : 0,
+    progress: song.id === player.currentTrack?.id && player.duration
+      ? player.currentTime / player.duration : 0,
     ...options
   })).join("")}</div>`;
 }
@@ -318,35 +337,315 @@ function ensureYouTubeIframeAPI() {
   return pending;
 }
 
-async function playYouTubeVideo(videoId) {
-  if (!/^[a-zA-Z0-9_-]{11}$/.test(videoId)) return;
-  player.audio?.pause?.();
-  const modal = document.querySelector("#youtube-player-modal");
-  modal.hidden = false;
-  try {
-    await ensureYouTubeIframeAPI();
-    if (youtubeEmbedPlayer?.destroy) youtubeEmbedPlayer.destroy();
-    document.querySelector("#youtube-player-host").innerHTML = '<div id="youtube-player-frame"></div>';
-    youtubeEmbedPlayer = new window.YT.Player("youtube-player-frame", {
-      width: "100%", height: "100%", videoId,
-      playerVars: { autoplay: 1, playsinline: 1, rel: 0, origin: window.location.origin },
-      events: {
-        onError: () => notify("Este video no permite reproducción integrada. Ábrelo directamente en YouTube.", { force: true }),
-        // Al terminar el video el mini-reproductor se cierra solo.
-        onStateChange: event => { if (event.data === 0) closeYouTubePlayer(); }
-      }
-    });
-  } catch (error) {
-    closeYouTubePlayer();
-    notify(error.message || "No se pudo iniciar el reproductor de YouTube.", { force: true });
-  }
+/** Determina el identificador de un vídeo de YouTube desde una URL o un id. */
+function youtubeVideoIdFrom(value) {
+  const text = String(value || "").trim();
+  if (!text) return null;
+  if (/^[A-Za-z0-9_-]{5,64}$/.test(text)) return text;
+  const match = text.match(/(?:youtube\.com\/watch\?(?:.*&)?v=|youtube\.com\/embed\/|youtu\.be\/)([A-Za-z0-9_-]{5,64})/i);
+  return match ? match[1] : null;
 }
 
+/**
+ * Construye la pista local que representa a un vídeo de YouTube. Mientras el
+ * usuario no lo guarde en su biblioteca el id es `yt:<videoId>`; al guardarlo
+ * se sustituye por el id definitivo (`registerYouTubeTrack`).
+ */
+function buildYouTubeTrack(videoId, meta = {}) {
+  return {
+    id: `yt:${videoId}`,
+    youtubeId: videoId,
+    title: String(meta.title || "Video de YouTube").trim() || "Video de YouTube",
+    artist: String(meta.artist || "YouTube").trim() || "YouTube",
+    album: meta.album || "Sin álbum",
+    duration: Math.max(0, Math.round(Number(meta.duration) || 0)),
+    genre: null,
+    format: "youtube",
+    type: null,
+    origin: "youtube",
+    favorite: Boolean(meta.favorite),
+    addedAt: Date.now(),
+    updatedAt: Date.now(),
+    remote: Boolean(meta.remote),
+    streamUrl: null,
+    size: 0,
+    checksum: null
+  };
+}
+
+/**
+ * Registra una pista de YouTube guardada: la mantiene disponible para la cola,
+ * las playlists y los favoritos aunque la biblioteca aún no se recargue.
+ */
+function registerYouTubeTrack(track) {
+  if (!track?.youtubeId) return track;
+
+  // La pista puede cambiar de id (`yt:...` → id real de la base): se reescriben
+  // la cola y la pista actual para no interrumpir la reproducción.
+  const staleIds = [`yt:${track.youtubeId}`];
+  const known = youtubeTracks.get(track.youtubeId);
+  if (known && known.id !== track.id) staleIds.push(known.id);
+
+  for (const staleId of staleIds) {
+    if (staleId === track.id) continue;
+    const index = player.queue.indexOf(staleId);
+    if (index >= 0) player.queue[index] = track.id;
+    if (player.currentTrack?.id === staleId) player.currentTrack = track;
+  }
+  player.emit("queue");
+
+  youtubeTracks.set(track.youtubeId, track);
+  youtubeById.set(track.id, track);
+
+  const existing = songs.findIndex(song => song.id === track.id);
+  if (existing >= 0) songs[existing] = track;
+  else songs.push(track);
+
+  // Los resultados de búsqueda que aún usaban el id temporal se reasignan.
+  youtubeResults = youtubeResults.map(item => (youtubeVideoIdFrom(item.id) === track.youtubeId ? { ...item, savedId: track.id } : item));
+
+  return track;
+}
+
+/**
+ * Guarda el vídeo en la biblioteca (base de datos con sesión, almacenamiento
+ * local sin sesión) y devuelve la pista con su id definitivo.
+ * @param {{youtubeId: string, title?: string, artist?: string, duration?: number}} meta
+ */
+async function ensureYouTubeTrack(meta) {
+  const videoId = youtubeVideoIdFrom(meta?.youtubeId);
+  if (!videoId) throw new Error("No se pudo identificar el vídeo de YouTube.");
+
+  const known = youtubeTracks.get(videoId);
+  const saved = known && known.id !== `yt:${videoId}` ? known : null;
+  // Ya está guardado y conocemos su duración: no hace falta volver a pedirlo.
+  if (saved && Number(saved.duration) > 0) return saved;
+
+  const track = await library.saveYouTubeTrack({ ...meta, youtubeId: videoId });
+  return registerYouTubeTrack(track);
+}
+
+let youtubeAdapter = null;
+let youtubeStateHandler = null;
+
+/**
+ * Expone la API de YouTube con la misma forma que el `<audio>` de la barra:
+ * `paused`, `currentTime`, `duration`, `state`, `play`, `pause`, `seekTo` y
+ * `setVolume`. La API no emite eventos de tiempo, así que la barra hace polling.
+ */
+function createYouTubeAdapter(instance, videoId = null) {
+  if (youtubeAdapter?.instance === instance && youtubeAdapter.videoId === videoId) return youtubeAdapter;
+
+  let intent = "play"; // última acción pedida por el usuario
+
+  const adapter = {
+    instance,
+    videoId,
+    get paused() {
+      const state = instance.getPlayerState?.();
+      if (state === YT.PlayerState.PLAYING) return false;
+      if (state === YT.PlayerState.PAUSED) return true;
+      // BUFFERING/CUED/UNSTARTED: se asume la última acción del usuario.
+      return intent === "pause";
+    },
+    get currentTime() {
+      const value = instance.getCurrentTime?.();
+      return Number.isFinite(value) ? value : 0;
+    },
+    get duration() {
+      const value = instance.getDuration?.();
+      return Number.isFinite(value) && value > 0 ? value : 0;
+    },
+    get state() {
+      const value = instance.getPlayerState?.();
+      return Number.isFinite(value) ? value : -1;
+    },
+    play() {
+      intent = "play";
+      instance.playVideo?.();
+    },
+    pause() {
+      intent = "pause";
+      instance.pauseVideo?.();
+    },
+    seekTo(seconds) {
+      instance.seekTo?.(Math.max(0, Number(seconds) || 0), true);
+    },
+    /** La API de YouTube usa 0-100; la barra usa 0-1. */
+    setVolume(value) {
+      instance.setVolume?.(Math.round(Math.max(0, Math.min(1, Number(value) || 0)) * 100));
+    },
+    /** Ajusta la intención cuando YouTube cambia de estado por su cuenta. */
+    syncState(state) {
+      if (state === YT.PlayerState.PLAYING) intent = "play";
+      else if (state === YT.PlayerState.PAUSED) intent = "pause";
+    }
+  };
+
+  // Se retira el oyente anterior para no acumularlos al reutilizar el iframe.
+  if (youtubeStateHandler && typeof instance.removeEventListener === "function") {
+    try { instance.removeEventListener("onStateChange", youtubeStateHandler); } catch { /* sin oyentes previos */ }
+  }
+  youtubeStateHandler = event => adapter.syncState(event.data);
+  if (typeof instance.addEventListener === "function") instance.addEventListener("onStateChange", youtubeStateHandler);
+  instance.onStateChange = youtubeStateHandler;
+
+  youtubeAdapter = adapter;
+  return adapter;
+}
+
+function showYouTubePanel(show = true) {
+  const modal = document.querySelector("#youtube-player-modal");
+  if (modal) modal.hidden = !show;
+}
+
+/**
+ * Carga el reproductor de YouTube para el vídeo indicado (o lo reutiliza si ya
+ * está cargado) y devuelve el adaptador que usa la barra de reproducción.
+ * @param {{youtubeId: string}} track
+ */
+async function prepareYouTubeEmbed(track) {
+  const videoId = youtubeVideoIdFrom(track?.youtubeId || track?.id);
+  if (!videoId) throw new Error("No se pudo identificar el vídeo de YouTube.");
+
+  await ensureYouTubeIframeAPI();
+  showYouTubePanel(true);
+
+  if (youtubeEmbedPlayer && youtubeLoadedVideoId === videoId) {
+    if (typeof youtubeEmbedPlayer.playVideo === "function") youtubeEmbedPlayer.playVideo();
+    return createYouTubeAdapter(youtubeEmbedPlayer, videoId);
+  }
+
+  if (youtubeEmbedPlayer && typeof youtubeEmbedPlayer.loadVideoById === "function") {
+    youtubeEmbedPlayer.loadVideoById(videoId);
+    youtubeLoadedVideoId = videoId;
+    // YouTube no notifica cuándo terminó de cargar el nuevo vídeo: se espera
+    // un estado de reproducción (con tope) para conocer su duración real.
+    await new Promise(resolve => {
+      let settled = false;
+      const finish = () => {
+        if (settled) return;
+        settled = true;
+        clearTimeout(timer);
+        try { youtubeEmbedPlayer?.removeEventListener?.("onStateChange", handler); } catch { /* sin oyente */ }
+        resolve();
+      };
+      const timer = setTimeout(finish, 6000);
+      const handler = event => {
+        if ([YT.PlayerState.PLAYING, YT.PlayerState.PAUSED, YT.PlayerState.BUFFERING].includes(event.data)) finish();
+      };
+      youtubeEmbedPlayer?.addEventListener?.("onStateChange", handler);
+    });
+    return createYouTubeAdapter(youtubeEmbedPlayer, videoId);
+  }
+
+  const host = document.querySelector("#youtube-player-host");
+  host.innerHTML = '<div id="youtube-player-frame"></div>';
+  youtubeEmbedPlayer = await new Promise((resolve, reject) => {
+    const instance = new YT.Player("youtube-player-frame", {
+      width: "100%",
+      height: "100%",
+      videoId,
+      playerVars: { autoplay: 1, playsinline: 1, rel: 0, origin: window.location.origin },
+      events: {
+        onReady: () => resolve(instance),
+        onError: () => reject(new Error("Este video no permite reproducción integrada o ya no está disponible."))
+      }
+    });
+  });
+  youtubeLoadedVideoId = videoId;
+  return createYouTubeAdapter(youtubeEmbedPlayer, videoId);
+}
+
+/**
+ * Reproduce un vídeo de YouTube desde el reproductor de la barra y lo guarda en
+ * la biblioteca para poder usarlo en playlists, favoritos e historial.
+ * @param {Record<string, any>} track
+ * @param {Record<string, any>[]} [sourceTracks]
+ */
+async function playYouTubeTrack(track, sourceTracks = [track]) {
+  const videoId = youtubeVideoIdFrom(track?.youtubeId || track?.id);
+  if (!videoId) throw new Error("No se pudo identificar el vídeo de YouTube.");
+
+  const adapter = await prepareYouTubeEmbed({ ...track, youtubeId: videoId });
+  player.setExternal(adapter);
+
+  // Se guarda antes de reproducir: si falla (p. ej. sin sesión), el vídeo
+  // igualmente suena y se reintentará al añadirlo a una playlist.
+  let saved = track;
+  try {
+    saved = await ensureYouTubeTrack({
+      youtubeId: videoId,
+      title: track.title,
+      artist: track.artist,
+      // La duración ya conocida (BD o reproductor) se persiste en el mismo
+      // guardado: evita una segunda llamada cuando el IFrame aún no la dio.
+      duration: track.duration || adapter.duration
+    });
+  } catch (error) {
+    notify(error?.message || "No se pudo guardar el vídeo en tu biblioteca.", { force: true });
+    // Se registra como pista local para que la cola siga pudiendo resolverla.
+    saved = registerYouTubeTrack(buildYouTubeTrack(videoId, {
+      title: track.title,
+      artist: track.artist,
+      duration: track.duration,
+      favorite: track.favorite
+    }));
+  }
+
+  const playlist = sourceTracks.map(item => (item.id === track.id ? saved : item));
+  await player.playExternal(saved, playlist);
+}
+
+/** Punto de entrada de los resultados de YouTube (`data-play-youtube`). */
+async function playYouTubeVideo(videoId) {
+  const id = youtubeVideoIdFrom(videoId);
+  if (!id) { notify("URL de YouTube inválida.", { force: true }); return; }
+
+  const meta = youtubeResults.find(item => youtubeVideoIdFrom(item.id) === id);
+  const known = youtubeTracks.get(id) || getSong(`yt:${id}`);
+  const track = known?.youtubeId === id
+    ? known
+    : buildYouTubeTrack(id, { title: meta?.title, artist: meta?.channel });
+
+  // La cola recoge el resto de resultados: "siguiente/anterior" navega por los
+  // vídeos encontrados en lugar de quedar en uno solo.
+  const queue = youtubeResults.length
+    ? youtubeResults.map(item => {
+      const itemVideoId = youtubeVideoIdFrom(item.id);
+      const itemTrack = youtubeTracks.get(itemVideoId) || getSong(`yt:${itemVideoId}`);
+      return itemTrack?.youtubeId === itemVideoId
+        ? itemTrack
+        : buildYouTubeTrack(itemVideoId, { title: item.title, artist: item.channel });
+    })
+    : [track];
+
+  const listened = listenedSecondsFor(track);
+  await playYouTubeTrack(track, queue);
+  // Igual que en `playTracks`: la reproducción también cuenta en el historial.
+  await startHistorySafe(player.currentTrack || track, listened);
+  renderPage();
+  renderQueue();
+}
+
+/**
+ * Cierra el panel visual de YouTube. La reproducción se detiene porque el
+ * iframe es la fuente de audio; la pista actual sigue en la barra y se vuelve
+ * a montar al pulsar reproducir.
+ */
 function closeYouTubePlayer() {
   const modal = document.querySelector("#youtube-player-modal");
   if (modal) modal.hidden = true;
-  if (youtubeEmbedPlayer?.destroy) youtubeEmbedPlayer.destroy();
+  if (youtubeEmbedPlayer?.destroy) {
+    try { youtubeEmbedPlayer.destroy(); } catch { /* el iframe ya se fue */ }
+  }
   youtubeEmbedPlayer = null;
+  youtubeLoadedVideoId = null;
+  youtubeAdapter = null;
+  youtubeStateHandler = null;
+  player.setExternal(null);
+  const host = document.querySelector("#youtube-player-host");
+  if (host) host.innerHTML = '<div id="youtube-player-frame"></div>';
 }
 
 function renderPlaylists() {
@@ -562,7 +861,8 @@ async function importFiles(files) {
 
 async function toggleFavorite(track) {
   if (!track) return;
-  await library.saveSong({ ...track, favorite: !track.favorite });
+  const target = await resolveLibraryTrack(track);
+  await library.saveSong({ ...target, favorite: !target.favorite });
   await refreshData();
   renderPage();
 }
@@ -581,6 +881,11 @@ async function editTrack(track) {
 }
 
 async function deleteTrack(track) {
+  // Una pista `yt:` aún no está en la base de datos: no hay nada que borrar.
+  if (library.isAccount() && String(track.id).startsWith("yt:")) {
+    notify("Este video aún no está guardado en tu cuenta.");
+    return;
+  }
   const where = library.isAccount() ? "de tu cuenta" : "de la biblioteca local";
   if (!window.confirm(`¿Eliminar "${track.title}" ${where}?`)) return;
   await library.deleteSong(track.id);
@@ -602,7 +907,8 @@ async function deleteTrack(track) {
 async function createPlaylist(track = null) {
   const name = window.prompt("Nombre de la nueva playlist:");
   if (name === null || !name.trim()) return;
-  const playlist = { id: makeId(), name: name.trim(), songIds: track ? [String(track.id)] : [], createdAt: Date.now() };
+  const target = track ? await resolveLibraryTrack(track) : null;
+  const playlist = { id: makeId(), name: name.trim(), songIds: target ? [String(target.id)] : [], createdAt: Date.now() };
   const saved = await library.savePlaylist(playlist);
   await refreshData();
   selectedPlaylistId = saved.id;
@@ -679,24 +985,26 @@ async function addTrackFromPicker(track, playlistId, picker) {
     notify("No se encontró la canción o la playlist.");
     return;
   }
-  if ((playlist.songIds || []).some(id => String(id) === String(track.id))) {
+  // Un vídeo de YouTube necesita su id definitivo antes de entrar a una playlist.
+  const target = await resolveLibraryTrack(track);
+  if ((playlist.songIds || []).some(id => String(id) === String(target.id))) {
     notify("La canción ya está en esa playlist.");
     return;
   }
 
-  await library.addTrackToPlaylist(playlist, track.id);
+  await library.addTrackToPlaylist(playlist, target.id);
   await refreshData();
   renderPage();
 
   const updatedPlaylist = playlists.find(item => String(item.id) === String(playlistId));
   if (picker === "songs" && updatedPlaylist) openPlaylistSongPicker(updatedPlaylist);
-  else openPlaylistChooser(getSong(track.id) || track);
+  else openPlaylistChooser(getSong(target.id) || target);
   notify("Canción añadida a la playlist.");
 }
 
 function listenedSecondsFor(nextTrack) {
   if (!player.currentTrack || !nextTrack || player.currentTrack.id === nextTrack.id) return 0;
-  const seconds = Number(player.audio.currentTime);
+  const seconds = Number(player.currentTime);
   return Number.isFinite(seconds) && seconds > 0 ? seconds : 0;
 }
 
@@ -710,23 +1018,71 @@ async function startHistory(track, listened = 0) {
 }
 
 async function playTracks(track, list) {
+  if (track?.youtubeId) {
+    // El vídeo se guarda en la biblioteca y pasa a controlar la barra.
+    const listened = listenedSecondsFor(track);
+    await playYouTubeTrack(track, list);
+    await startHistorySafe(player.currentTrack || track, listened);
+    renderPage();
+    renderQueue();
+    return;
+  }
+  // Una pista local cierra el panel de YouTube si estaba abierto.
   if (youtubeEmbedPlayer) closeYouTubePlayer();
   if (!track?.audio && !track?.streamUrl) throw new Error("No se encontró el archivo de audio de esta canción.");
   const listened = listenedSecondsFor(track);
   await player.play(track, list);
-  await startHistory(track, listened);
+  await startHistorySafe(track, listened);
   renderPage();
   renderQueue();
 }
 
 async function playById(id) {
-  if (youtubeEmbedPlayer) closeYouTubePlayer();
   const track = getSong(id);
   if (!track) return;
+  if (track.youtubeId) {
+    // Asegura el id definitivo antes de encolar/reproducir el vídeo.
+    const resolved = await resolveLibraryTrack(track);
+    const listened = listenedSecondsFor(resolved);
+    await player.loadNext(resolved);
+    await startHistorySafe(resolved, listened);
+    renderPage();
+    return;
+  }
+  if (youtubeEmbedPlayer) closeYouTubePlayer();
   const listened = listenedSecondsFor(track);
   await player.loadNext(track);
-  await startHistory(track, listened);
+  await startHistorySafe(track, listened);
   renderPage();
+}
+
+/**
+ * Garantiza que un vídeo de YouTube esté guardado en la biblioteca antes de
+ * usarlo en favoritos, playlists o la cola. Si el guardado falla se devuelve
+ * la pista original para no bloquear la acción.
+ */
+async function resolveLibraryTrack(track) {
+  if (!track?.youtubeId) return track;
+  try {
+    return await ensureYouTubeTrack({
+      youtubeId: track.youtubeId,
+      title: track.title,
+      artist: track.artist,
+      duration: track.duration
+    });
+  } catch (error) {
+    notify(error?.message || "No se pudo guardar el vídeo en tu biblioteca.", { force: true });
+    return track;
+  }
+}
+
+/** El historial nunca debe interrumpir la reproducción. */
+async function startHistorySafe(track, listened) {
+  try {
+    await startHistory(track, listened);
+  } catch {
+    // p. ej. una pista `yt:` que aún no se pudo guardar en la base de datos.
+  }
 }
 
 function renderQueue() {
@@ -833,7 +1189,7 @@ async function handleAction(action, target) {
   else if (action === "edit-track" && track) await editTrack(track);
   else if (action === "delete-track" && track) await deleteTrack(track);
   else if (action === "queue-track" && track) {
-    player.addToQueue(track);
+    player.addToQueue(await resolveLibraryTrack(track));
     renderQueue();
     notify("Añadida a la cola.");
   } else if (action === "create-playlist") await createPlaylist();
@@ -1096,6 +1452,14 @@ router.addEventListener("change", event => {
   document.querySelector("#main-content").scrollTop = 0;
 });
 
+// El gestor de reproducción monta el iframe de YouTube bajo demanda: al
+// reproducir un vídeo, al cambiar de pista y al reanudar tras cerrar el panel.
+player.attachExternal = async track => {
+  const adapter = await prepareYouTubeEmbed(track);
+  player.setExternal(adapter);
+  return adapter;
+};
+
 player.addEventListener("track", event => {
   const track = event.detail;
   document.querySelector("#player-title").textContent = track.title;
@@ -1105,13 +1469,13 @@ player.addEventListener("track", event => {
   document.querySelector(".play-button").setAttribute("aria-label", "Pausar");
 });
 player.addEventListener("state", () => {
-  const playing = !player.audio.paused;
+  const playing = !player.paused;
   document.querySelector(".play-button").textContent = playing ? "Ⅱ" : "▶";
   document.querySelector(".play-button").setAttribute("aria-label", playing ? "Pausar" : "Reproducir");
 });
 player.addEventListener("time", () => {
-  const duration = player.audio.duration || 0;
-  const current = player.audio.currentTime || 0;
+  const duration = player.duration || 0;
+  const current = player.currentTime || 0;
   document.querySelector("#current-time").textContent = formatTime(current);
   document.querySelector("#duration").textContent = formatTime(duration);
   document.querySelector("#seek").value = duration ? String(Math.round(current / duration * 1000)) : "0";
@@ -1121,6 +1485,22 @@ player.addEventListener("time", () => {
     card.querySelectorAll(".waveform i").forEach(bar => bar.classList.toggle("played", Number(bar.dataset.seek) <= fraction));
   });
 });
+// YouTube solo reporta la duración cuando el iframe la conoce: la primera vez
+// que se reproduce un vídeo se completa en la biblioteca (y así queda guardada).
+const youtubeDurationKnown = new Set();
+player.addEventListener("time", () => {
+  const track = player.currentTrack;
+  if (!track?.youtubeId || youtubeDurationKnown.has(track.youtubeId)) return;
+  const duration = Math.round(player.duration || 0);
+  if (duration <= 0) return;
+  youtubeDurationKnown.add(track.youtubeId);
+  if (Number(track.duration) > 0) return;
+  track.duration = duration;
+  library.saveYouTubeTrack({ youtubeId: track.youtubeId, title: track.title, artist: track.artist, duration })
+    .then(saved => registerYouTubeTrack(saved))
+    .catch(() => {});
+});
+
 player.addEventListener("queue", renderQueue);
 player.addEventListener("request-track", event => {
   playById(event.detail).catch(showError);
@@ -1131,6 +1511,15 @@ player.addEventListener("ended", event => {
     .then(() => library.getHistory())
     .then(items => { history = items; })
     .catch(() => {});
+
+  // El video terminó y no habrá pista siguiente: se cierra el panel.
+  // Si la reproducción continúa (repetir, autoavance o cola), se queda abierto.
+  const atEnd = player.currentIndex >= player.queue.length - 1;
+  const willAdvance = player.repeat === "one"
+    || (player.autoAdvance
+      && !(player.queueBehavior === "clear" && atEnd)
+      && (player.repeat === "all" || !atEnd));
+  if (!willAdvance && youtubeEmbedPlayer) closeYouTubePlayer();
 });
 player.addEventListener("error", event => showError(event.detail));
 
@@ -1146,7 +1535,7 @@ document.addEventListener("keydown", event => {
     const track = card ? getSong(card.dataset.trackId) : null;
     if (!track) return;
     const step = event.key === "ArrowRight" ? 0.05 : -0.05;
-    if (track.id === player.currentTrack?.id) player.seek(Math.max(0, Math.min(1, player.audio.currentTime / (player.audio.duration || 1) + step)));
+    if (track.id === player.currentTrack?.id) player.seek(Math.max(0, Math.min(1, player.currentTime / (player.duration || 1) + step)));
     else playTracks(track, songs).then(() => player.seek(step > 0 ? 0.05 : 0)).catch(showError);
   }
 });

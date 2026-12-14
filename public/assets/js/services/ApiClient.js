@@ -206,6 +206,15 @@ export class ApiClient {
     })).data;
   }
 
+  /** Guarda un video de YouTube en la biblioteca y devuelve la canción creada. */
+  async saveYouTubeTrack(track) {
+    return (await this.request("youtube/save.php", {
+      method: "POST",
+      csrf: true,
+      body: track
+    })).data;
+  }
+
   async deleteTrack(id) {
     return this.request("library/delete.php", {
       method: "POST",

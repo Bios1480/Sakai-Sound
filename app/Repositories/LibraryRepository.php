@@ -152,6 +152,82 @@ final class LibraryRepository
         return (int) $this->pdo->lastInsertId();
     }
 
+    /**
+     * Busca el video de YouTube ya guardado en la biblioteca del usuario.
+     *
+     * @return array<string, mixed>|null
+     */
+    public function findYouTubeForUser(string $videoId, int $usuarioId): ?array
+    {
+        $stmt = $this->pdo->prepare(
+            'SELECT id FROM musicas
+              WHERE usuario_id = :usuario_id
+                AND youtube_video_id = :video_id
+                AND origen = \'youtube\'
+              ORDER BY id ASC
+              LIMIT 1'
+        );
+        $stmt->execute([':usuario_id' => $usuarioId, ':video_id' => $videoId]);
+        $row = $stmt->fetch();
+
+        if ($row === false) {
+            return null;
+        }
+
+        return $this->findForUser((int) $row['id'], $usuarioId);
+    }
+
+    /** Guarda un video de YouTube como canción de la biblioteca (sin archivo). */
+    public function insertYouTubeMusic(
+        int $usuarioId,
+        string $titulo,
+        string $artista,
+        ?int $duracion,
+        string $videoId
+    ): int {
+        $artistId = $this->createArtist($artista);
+
+        $stmt = $this->pdo->prepare(
+            "INSERT INTO musicas
+                (usuario_id, titulo, artista_id, duracion, formato, origen, youtube_video_id)
+             VALUES
+                (:usuario_id, :titulo, :artista_id, :duracion, 'youtube', 'youtube', :video_id)"
+        );
+        $stmt->execute([
+            ':usuario_id' => $usuarioId,
+            ':titulo' => $titulo,
+            ':artista_id' => $artistId,
+            ':duracion' => $duracion,
+            ':video_id' => $videoId,
+        ]);
+
+        return (int) $this->pdo->lastInsertId();
+    }
+
+    /** Completa la duración de un video cuando aún no la sabíamos. */
+    public function updateYouTubeDuration(int $musicaId, int $usuarioId, int $duracion): bool
+    {
+        if ($duracion <= 0) {
+            return false;
+        }
+
+        $stmt = $this->pdo->prepare(
+            'UPDATE musicas
+                SET duracion = :duracion
+              WHERE id = :id
+                AND usuario_id = :usuario_id
+                AND origen = \'youtube\'
+                AND (duracion IS NULL OR duracion = 0)'
+        );
+        $stmt->execute([
+            ':duracion' => $duracion,
+            ':id' => $musicaId,
+            ':usuario_id' => $usuarioId,
+        ]);
+
+        return $stmt->rowCount() > 0;
+    }
+
     public function updateMusic(int $musicaId, int $usuarioId, string $titulo, string $artista, string $album): bool
     {
         $artistId = $this->createArtist($artista);
@@ -243,13 +319,18 @@ final class LibraryRepository
             'origin' => (string) $row['origen'],
             'archivoId' => $row['archivo_id'] !== null ? (string) $row['archivo_id'] : null,
             'youtubeVideoId' => $row['youtube_video_id'] !== null ? (string) $row['youtube_video_id'] : null,
+            'youtubeId' => $row['youtube_video_id'] !== null ? (string) $row['youtube_video_id'] : null,
             'size' => isset($row['tamano_bytes']) ? (int) $row['tamano_bytes'] : 0,
             'checksum' => $row['checksum'] !== null ? (string) $row['checksum'] : null,
             'favorite' => (bool) $row['favorite'],
             'addedAt' => strtotime((string) $row['created_at'] . ' UTC') * 1000,
             'updatedAt' => strtotime((string) $row['updated_at'] . ' UTC') * 1000,
             'remote' => true,
-            'streamUrl' => 'api/library/stream.php?id=' . rawurlencode($id),
+            // Los videos de YouTube no tienen archivo propio: se reproducen a
+            // través del IFrame Player, nunca por la ruta de streaming.
+            'streamUrl' => (string) $row['origen'] === 'youtube'
+                ? null
+                : 'api/library/stream.php?id=' . rawurlencode($id),
         ];
     }
 }

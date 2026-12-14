@@ -498,6 +498,98 @@ try {
     check(count($listAfter['json']['data']['tracks'] ?? []) === 1, 'La canción sigue en la biblioteca tras borrar la playlist.');
 
     // -----------------------------------------------------------------
+    echo "\n-- Guardar video de YouTube --\n";
+    $videoId = 'vid' . $suffix;
+
+    $invalidVideo = request('POST', '/api/youtube/save.php', [
+        'csrf' => true,
+        'json' => ['youtubeId' => 'id no válido', 'title' => 'Video inválido'],
+    ]);
+    check($invalidVideo['status'] === 422, 'Un identificador de video inválido responde 422.');
+
+    $savedVideo = request('POST', '/api/youtube/save.php', [
+        'csrf' => true,
+        'json' => ['youtubeId' => $videoId, 'title' => 'Video de prueba HTTP', 'artist' => 'Canal HTTP'],
+    ]);
+    check($savedVideo['status'] === 200, 'Guardar un video de YouTube responde 200.');
+    $videoTrack = $savedVideo['json']['data']['track'] ?? [];
+    $videoTrackId = (int) ($videoTrack['id'] ?? 0);
+    check($videoTrackId > 0, 'El video guardado devuelve un id de biblioteca real.');
+    check(($videoTrack['origin'] ?? '') === 'youtube', 'El video guardado se marca con origen "youtube".');
+    check(($videoTrack['youtubeId'] ?? '') === $videoId, 'El track expone el identificador de YouTube.');
+    check(array_key_exists('streamUrl', $videoTrack) && $videoTrack['streamUrl'] === null, 'El video de YouTube no expone streamUrl.');
+    check((int) ($videoTrack['duration'] ?? -1) === 0, 'Sin duración conocida el track queda en 0.');
+
+    $videoAgain = request('POST', '/api/youtube/save.php', [
+        'csrf' => true,
+        'json' => ['youtubeId' => $videoId, 'title' => 'Video de prueba HTTP', 'artist' => 'Canal HTTP'],
+    ]);
+    check($videoAgain['status'] === 200, 'Volver a guardar el mismo video responde 200.');
+    check(
+        (int) (($videoAgain['json']['data']['track']['id'] ?? 0)) === $videoTrackId,
+        'El guardado repetido reutiliza el mismo id (sin duplicados).'
+    );
+
+    $videoDuration = request('POST', '/api/youtube/save.php', [
+        'csrf' => true,
+        'json' => ['youtubeId' => $videoId, 'title' => 'Video de prueba HTTP', 'artist' => 'Canal HTTP', 'duration' => 210],
+    ]);
+    check(
+        (int) (($videoDuration['json']['data']['track']['duration'] ?? 0)) === 210,
+        'La duración se completa al conocerse.'
+    );
+
+    $videoLibrary = request('GET', '/api/library/list.php');
+    $listedVideo = null;
+    foreach ($videoLibrary['json']['data']['tracks'] ?? [] as $remoteTrack) {
+        if ((int) ($remoteTrack['id'] ?? 0) === $videoTrackId) {
+            $listedVideo = $remoteTrack;
+        }
+    }
+    check($listedVideo !== null, 'El video de YouTube aparece en la biblioteca remota.');
+
+    $videoPlaylist = request('POST', '/api/playlists/create.php', [
+        'csrf' => true,
+        'json' => ['name' => 'Playlist YouTube', 'description' => 'Prueba'],
+    ]);
+    check($videoPlaylist['status'] === 201, 'Se puede crear una playlist para el video de YouTube.');
+    $videoPlaylistId = (string) ($videoPlaylist['json']['data']['playlist']['id'] ?? '');
+
+    $videoAddTrack = request('POST', '/api/playlists/add-track.php', [
+        'csrf' => true,
+        'json' => ['playlistId' => (int) $videoPlaylistId, 'musicId' => $videoTrackId],
+    ]);
+    check($videoAddTrack['status'] === 200, 'El video de YouTube se añade a la playlist (200).');
+    $videoPlaylists = request('GET', '/api/playlists/list.php');
+    $videoPlaylistAfter = null;
+    foreach ($videoPlaylists['json']['data']['playlists'] ?? [] as $remotePlaylist) {
+        if ((string) ($remotePlaylist['id'] ?? '') === $videoPlaylistId) {
+            $videoPlaylistAfter = $remotePlaylist;
+        }
+    }
+    check(
+        $videoPlaylistAfter !== null
+            && in_array((string) $videoTrackId, array_map('strval', $videoPlaylistAfter['songIds'] ?? []), true),
+        'El video de YouTube queda dentro de la playlist.'
+    );
+
+    $videoFavorite = request('POST', '/api/library/update.php', [
+        'csrf' => true,
+        'json' => ['id' => $videoTrackId, 'favorite' => true],
+    ]);
+    check($videoFavorite['status'] === 200, 'Se puede marcar el video como favorito.');
+    check(
+        ($videoFavorite['json']['data']['track']['favorite'] ?? false) === true,
+        'El video de YouTube queda favorito en la biblioteca remota.'
+    );
+
+    $videoHistory = request('POST', '/api/history/register.php', [
+        'csrf' => true,
+        'json' => ['musicId' => $videoTrackId, 'seconds' => 30],
+    ]);
+    check($videoHistory['status'] === 201, 'El video de YouTube se registra en el historial (201).');
+
+    // -----------------------------------------------------------------
     echo "\n-- Cierre de sesión --\n";
     $logout = request('POST', '/api/auth/logout.php', ['csrf' => true]);
     check($logout['status'] === 200, 'Cerrar sesión responde 200.');
@@ -517,7 +609,7 @@ try {
     $meLogged = request('GET', '/api/auth/me.php');
     check(($meLogged['json']['data']['authenticated'] ?? null) === true, 'La sesión iniciada persiste.');
     $reloginList = request('GET', '/api/library/list.php');
-    check(count($reloginList['json']['data']['tracks'] ?? []) === 1, 'La biblioteca remota sigue disponible tras volver a entrar.');
+    check(count($reloginList['json']['data']['tracks'] ?? []) >= 2, 'La biblioteca remota (audio y video) sigue disponible tras volver a entrar.');
 
     $badPassword = request('POST', '/api/auth/login.php', [
         'csrf' => true,

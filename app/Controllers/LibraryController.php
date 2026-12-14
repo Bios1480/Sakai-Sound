@@ -270,6 +270,22 @@ final class LibraryController
         Api::success(['track' => $track], 'Canción actualizada.');
     }
 
+    /**
+     * Guarda un video de YouTube como canción de la biblioteca del usuario.
+     * Devuelve la canción con su id definitivo, listo para playlists,
+     * favoritos e historial.
+     */
+    public function saveYouTube(): void
+    {
+        Api::verifyCsrf();
+        $user = Api::requireUser();
+        $input = Http::input();
+
+        $track = $this->library->saveYouTube((int) $user['id'], $input);
+
+        Api::success(['track' => $track], 'Video guardado en tu biblioteca.');
+    }
+
     public function delete(): void
     {
         Api::verifyCsrf();
