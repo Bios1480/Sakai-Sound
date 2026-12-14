@@ -12,8 +12,8 @@ header('Content-Type: text/html; charset=utf-8');
   <meta name="description" content="Sakai-Sound: tu música, organizada y reproducida desde este dispositivo.">
   <title>Sakai-Sound</title>
   <link rel="stylesheet" href="assets/css/tokens.css?v=5">
-  <link rel="stylesheet" href="assets/css/app.css?v=8">
-  <script type="module" src="assets/js/app.js?v=16"></script>
+  <link rel="stylesheet" href="assets/css/app.css?v=9">
+  <script type="module" src="assets/js/app.js?v=17"></script>
 </head>
 <body>
   <div class="app-shell" id="app">
@@ -91,7 +91,7 @@ header('Content-Type: text/html; charset=utf-8');
         </div>
       </div>
       <div class="player-tools">
-        <button class="icon-button" data-action="mute" aria-label="Silenciar">◖</button>
+        <button class="icon-button lyrics-shortcut" data-action="open-lyrics" aria-label="Abrir letras" title="Letras">Aa</button>
         <input id="volume" type="range" min="0" max="1" step="0.01" value="0.8" aria-label="Volumen">
       </div>
     </footer>

@@ -65,6 +65,7 @@ kbd { padding: 2px 6px; border: 1px solid var(--border); border-radius: 4px; whi
 .icon-button { min-width: 34px; min-height: 34px; display: inline-grid; place-items: center; padding: 0; border: 0; border-radius: 50%; background: transparent; color: var(--text-secondary); cursor: pointer; font-size: 16px; }
 .icon-button:hover { color: var(--text); }
 .icon-button.is-on { color: var(--accent); }
+.lyrics-shortcut { font-family: Georgia, "Times New Roman", serif; font-size: 15px; font-weight: 700; letter-spacing: .5px; }
 .queue-track-button { min-width: 0; padding: 0; border: 0; background: transparent; text-align: left; cursor: pointer; }
 .queue-track-button:hover strong { color: var(--accent); }
 .round-play { width: 34px; height: 34px; display: inline-grid; place-items: center; border: 0; border-radius: 50%; background: var(--accent); color: #18171a; cursor: pointer; }

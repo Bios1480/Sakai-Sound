@@ -231,26 +231,91 @@ async function showLrclibLyrics(trackId) {
   if (router.route === "/explore") renderPage("/explore");
 }
 
+/** Acceso directo a las letras desde el reproductor: abre la sección de
+ *  letras en Explorar y, si hay una canción en reproducción, busca y muestra
+ *  su letra LRCLIB de inmediato. */
+async function openLyricsShortcut() {
+  if (router.route !== "/explore") router.navigate("/explore");
+
+  const current = player.currentTrack;
+  if (!current) {
+    lyricSearchStatus = "idle";
+    lyricResults = [];
+    selectedLyrics = null;
+    renderPage("/explore");
+    scrollToLyrics();
+    notify("Reproduce una canción para ver su letra aquí.");
+    return;
+  }
+
+  lyricSearchStatus = "loading";
+  lyricSearchError = "";
+  lyricResults = [];
+  selectedLyrics = null;
+  renderPage("/explore");
+  scrollToLyrics();
+
+  const query = [current.title, current.artist].filter(Boolean).join(" ").trim();
+  try {
+    const result = await library.api.searchLyrics(query, { limit: 8 });
+    lyricResults = Array.isArray(result.items) ? result.items : [];
+    lyricSearchStatus = "done";
+  } catch (error) {
+    lyricSearchStatus = "error";
+    lyricSearchError = error.message || "No se pudo buscar en LRCLIB.";
+  }
+
+  if (lyricResults.length) {
+    try {
+      const first = lyricResults[0];
+      const detail = await library.api.getLyrics(first.id);
+      selectedLyrics = { ...detail, title: first.title || current.title, artist: first.artist || current.artist };
+    } catch (error) {
+      notify(error.message || "No se pudo cargar la letra.", { force: true });
+    }
+  }
+
+  if (router.route === "/explore") {
+    renderPage("/explore");
+    scrollToLyrics();
+  }
+}
+
+function scrollToLyrics() {
+  window.requestAnimationFrame(() => {
+    document.querySelector(".lyrics-section")?.scrollIntoView({ behavior: "smooth", block: "start" });
+  });
+}
+
 function ensureYouTubeIframeAPI() {
   if (window.YT?.Player) return Promise.resolve(window.YT);
   if (youtubeApiPromise) return youtubeApiPromise;
-  youtubeApiPromise = new Promise((resolve, reject) => {
+  const pending = new Promise((resolve, reject) => {
     const previous = window.onYouTubeIframeAPIReady;
     window.onYouTubeIframeAPIReady = () => {
       if (typeof previous === "function") previous();
       resolve(window.YT);
     };
-    if (!document.querySelector('script[data-youtube-iframe-api]')) {
-      const script = document.createElement("script");
-      script.src = "https://www.youtube.com/iframe_api";
-      script.async = true;
-      script.dataset.youtubeIframeApi = "true";
-      script.onerror = () => reject(new Error("No se pudo cargar YouTube IFrame Player API."));
-      document.head.append(script);
-    }
+    // Tras un intento fallido queda un <script> huérfano: se retira para que
+    // la siguiente petición vuelva a cargar la API en lugar de quedarse
+    // esperando un evento que ya no llegará.
+    const stale = document.querySelector('script[data-youtube-iframe-api]');
+    if (stale) stale.remove();
+    const script = document.createElement("script");
+    script.src = "https://www.youtube.com/iframe_api";
+    script.async = true;
+    script.dataset.youtubeIframeApi = "true";
+    script.onerror = () => reject(new Error("No se pudo cargar YouTube IFrame Player API."));
+    document.head.append(script);
     window.setTimeout(() => reject(new Error("YouTube Player tardó demasiado en cargar.")), 15000);
   });
-  return youtubeApiPromise;
+  youtubeApiPromise = pending;
+  // Si la carga falla se limpia la promesa: el próximo clic reintenta en
+  // lugar de reutilizar siempre el mismo error.
+  pending.catch(() => {
+    if (youtubeApiPromise === pending) youtubeApiPromise = null;
+  });
+  return pending;
 }
 
 async function playYouTubeVideo(videoId) {
@@ -849,10 +914,8 @@ async function handleAction(action, target) {
     contextPanelMode = "queue";
     document.querySelector("#context-panel").classList.remove("is-open");
   }
-  else if (action === "mute") {
-    player.audio.muted = !player.audio.muted;
-    target.classList.toggle("is-on", player.audio.muted);
-    target.setAttribute("aria-label", player.audio.muted ? "Activar sonido" : "Silenciar");
+  else if (action === "open-lyrics") {
+    await openLyricsShortcut();
   } else if (action === "remove-queue") {
     player.removeFromQueue(Number(target.dataset.index));
     renderQueue();
