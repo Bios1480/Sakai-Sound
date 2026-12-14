@@ -159,6 +159,10 @@ export class ThemeService {
       return value;
     }
     if (key === "notifications.enabled" || key === "privacy.historyEnabled") return Boolean(value);
+    if (key === "ui.language") {
+      if (!["es", "pt-BR", "en"].includes(value)) throw new Error("Idioma no válido.");
+      return value;
+    }
     throw new Error("Preferencia no reconocida.");
   }
 

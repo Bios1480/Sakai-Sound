@@ -1,12 +1,13 @@
-import { escapeHtml } from "./TrackCard.js?v=8";
+import { escapeHtml } from "./TrackCard.js?v=9";
+import { t, LANGUAGE_NAMES } from "../i18n.js?v=1";
 
 const CATEGORIES = [
-  ["account", "Cuenta", "◉"],
-  ["playback", "Reproducción", "♫"],
-  ["appearance", "Apariencia", "◐"],
-  ["library", "Biblioteca", "▤"],
-  ["notifications", "Notificaciones", "♧"],
-  ["privacy", "Privacidad", "◇"]
+  ["account", "settings.catAccount", "◉"],
+  ["playback", "settings.catPlayback", "♫"],
+  ["appearance", "settings.catAppearance", "◐"],
+  ["library", "settings.catLibrary", "▤"],
+  ["notifications", "settings.catNotifications", "♧"],
+  ["privacy", "settings.catPrivacy", "◇"]
 ];
 
 const THEME_NAMES = {
@@ -16,8 +17,8 @@ const THEME_NAMES = {
   retro: "Retro",
   cyberpunk: "Cyberpunk",
   neon: "Neon",
-  monochrome: "Monocromático",
-  custom: "Personalizado"
+  monochrome: "themes.monochrome",
+  custom: "themes.custom"
 };
 
 const COLORS = {
@@ -55,116 +56,130 @@ function appearancePanel(preferences) {
   const theme = preferences.theme || "dark";
   const colors = COLORS[theme] || COLORS.dark;
   const pref = (name, fallback) => preferences[`appearance.${name}`] ?? fallback;
-  const themeOptions = Object.entries(THEME_NAMES).map(([value, label]) => option(value, label, theme)).join("");
+  const themeOptions = Object.entries(THEME_NAMES)
+    .map(([value, label]) => option(value, value === "monochrome" || value === "custom" ? t(label) : label, theme))
+    .join("");
   return `<section class="settings-section">
-    <div class="settings-section-heading"><span class="eyebrow">IDENTIDAD VISUAL</span><h2>Tu interfaz, a tu manera</h2><p>El tema define la presentación. Tus ajustes personales se superponen sin desactivar su identidad.</p></div>
-    ${row("Tema visual", "Cada tema modifica la estructura, los componentes y los efectos.", `<select data-preference="theme" aria-label="Tema visual">${themeOptions}</select>`)}
-    <div class="appearance-group"><h3>Colores</h3>
-      ${row("Color de acento", "Independiente del tema; destaca acciones e indicadores.", colorControl("accent", "Color de acento", pref("accent", colors.accent)))}
-      ${row("Fondo general", "Superficie principal de la aplicación.", colorControl("background", "Color de fondo", pref("background", colors.background)))}
-      ${row("Superficie", "Tarjetas, paneles y controles.", colorControl("surface", "Color de superficie", pref("surface", colors.surface)))}
-      ${row("Superficie elevada", "Elementos seleccionados y capas superiores.", colorControl("surfaceElevated", "Color de superficie elevada", pref("surfaceElevated", colors.surfaceElevated)))}
-      ${row("Texto principal", "Títulos y contenido principal.", colorControl("text", "Color del texto principal", pref("text", colors.text)))}
-      ${row("Texto secundario", "Metadatos y descripciones.", colorControl("textSecondary", "Color del texto secundario", pref("textSecondary", colors.textSecondary)))}
-      ${row("Bordes", "Separadores y contornos.", colorControl("border", "Color de los bordes", pref("border", colors.border)))}
+    <div class="settings-section-heading"><span class="eyebrow">${t("appearance.eyebrow")}</span><h2>${t("appearance.title")}</h2><p>${t("appearance.desc")}</p></div>
+    ${row(t("appearance.theme"), t("appearance.themeDesc"), `<select data-preference="theme" aria-label="${t("appearance.theme")}">${themeOptions}</select>`)}
+    <div class="appearance-group"><h3>${t("appearance.groupColors")}</h3>
+      ${row(t("appearance.accent"), t("appearance.accentDesc"), colorControl("accent", t("appearance.accent"), pref("accent", colors.accent)))}
+      ${row(t("appearance.background"), t("appearance.backgroundDesc"), colorControl("background", t("appearance.backgroundAria"), pref("background", colors.background)))}
+      ${row(t("appearance.surface"), t("appearance.surfaceDesc"), colorControl("surface", t("appearance.surfaceAria"), pref("surface", colors.surface)))}
+      ${row(t("appearance.surfaceRaised"), t("appearance.surfaceRaisedDesc"), colorControl("surfaceElevated", t("appearance.surfaceRaisedAria"), pref("surfaceElevated", colors.surfaceElevated)))}
+      ${row(t("appearance.text"), t("appearance.textDesc"), colorControl("text", t("appearance.textAria"), pref("text", colors.text)))}
+      ${row(t("appearance.textSecondary"), t("appearance.textSecondaryDesc"), colorControl("textSecondary", t("appearance.textSecondaryAria"), pref("textSecondary", colors.textSecondary)))}
+      ${row(t("appearance.border"), t("appearance.borderDesc"), colorControl("border", t("appearance.borderAria"), pref("border", colors.border)))}
     </div>
-    <div class="appearance-group"><h3>Superficies y forma</h3>
-      ${row("Transparencia", "Controla la opacidad de superficies y tarjetas.", rangeControl("transparency", "Transparencia", pref("transparency", theme === "glassmorphism" ? 82 : 100), 55, 100, "%"))}
-      ${row("Desenfoque", "Se aplica solo a capas principales, no a toda la página.", rangeControl("blur", "Intensidad del desenfoque", pref("blur", theme === "glassmorphism" ? 8 : 0), 0, 18, " px"))}
-      ${row("Sombras", "Intensidad de profundidad en tarjetas y paneles.", rangeControl("shadow", "Intensidad de sombras", pref("shadow", theme === "glassmorphism" ? 18 : 8), 0, 50, "%"))}
-      ${row("Radio de borde", "Redondez de tarjetas y controles.", rangeControl("radius", "Radio de borde", pref("radius", 12), 2, 24, " px"))}
-      ${row("Espaciado", "Densidad general entre componentes.", rangeControl("spacing", "Escala de espaciado", pref("spacing", 100), 70, 140, "%"))}
-      ${row("Densidad", "Ajuste rápido de separación entre canciones.", `<select data-preference="density" aria-label="Densidad">${option("comfortable", "Cómoda", preferences.density || "comfortable")}${option("compact", "Compacta", preferences.density || "comfortable")}</select>`)}
+    <div class="appearance-group"><h3>${t("appearance.groupSurfaces")}</h3>
+      ${row(t("appearance.transparency"), t("appearance.transparencyDesc"), rangeControl("transparency", t("appearance.transparency"), pref("transparency", theme === "glassmorphism" ? 82 : 100), 55, 100, "%"))}
+      ${row(t("appearance.blur"), t("appearance.blurDesc"), rangeControl("blur", t("appearance.blurAria"), pref("blur", theme === "glassmorphism" ? 8 : 0), 0, 18, " px"))}
+      ${row(t("appearance.shadow"), t("appearance.shadowDesc"), rangeControl("shadow", t("appearance.shadowAria"), pref("shadow", theme === "glassmorphism" ? 18 : 8), 0, 50, "%"))}
+      ${row(t("appearance.radius"), t("appearance.radiusDesc"), rangeControl("radius", t("appearance.radius"), pref("radius", 12), 2, 24, " px"))}
+      ${row(t("appearance.spacing"), t("appearance.spacingDesc"), rangeControl("spacing", t("appearance.spacing"), pref("spacing", 100), 70, 140, "%"))}
+      ${row(t("appearance.density"), t("appearance.densityDesc"), `<select data-preference="density" aria-label="${t("appearance.density")}">${option("comfortable", t("appearance.densityComfortable"), preferences.density || "comfortable")}${option("compact", t("appearance.densityCompact"), preferences.density || "comfortable")}</select>`)}
     </div>
-    <div class="appearance-group"><h3>Tipografía y movimiento</h3>
-      ${row("Tipografía", "Elige la familia usada por la interfaz.", `<select data-appearance="fontFamily" aria-label="Tipografía">${option("inter", "Inter", pref("fontFamily", "inter"))}${option("space-grotesk", "Space Grotesk", pref("fontFamily", "inter"))}${option("system", "Sistema", pref("fontFamily", "inter"))}${option("monospace", "Monoespaciada", pref("fontFamily", "inter"))}</select>`)}
-      ${row("Tamaño tipográfico", "Escala los textos de la aplicación.", rangeControl("fontScale", "Tamaño tipográfico", pref("fontScale", 100), 85, 120, "%"))}
-      ${row("Animaciones", "Respeta también la preferencia reducir movimiento del sistema.", checkbox("appearance.animations", pref("animations", true), "Activar animaciones"))}
-      ${row("Efectos visuales", "Activa gradientes, sombras y estados decorativos.", checkbox("appearance.effects", pref("effects", true), "Activar efectos visuales"))}
+    <div class="appearance-group"><h3>${t("appearance.groupTypography")}</h3>
+      ${row(t("appearance.fontFamily"), t("appearance.fontFamilyDesc"), `<select data-appearance="fontFamily" aria-label="${t("appearance.fontFamily")}">${option("inter", "Inter", pref("fontFamily", "inter"))}${option("space-grotesk", "Space Grotesk", pref("fontFamily", "inter"))}${option("system", t("appearance.fontSystem"), pref("fontFamily", "inter"))}${option("monospace", t("appearance.fontMonospace"), pref("fontFamily", "inter"))}</select>`)}
+      ${row(t("appearance.fontScale"), t("appearance.fontScaleDesc"), rangeControl("fontScale", t("appearance.fontScale"), pref("fontScale", 100), 85, 120, "%"))}
+      ${row(t("appearance.animations"), t("appearance.animationsDesc"), checkbox("appearance.animations", pref("animations", true), t("appearance.animationsAria")))}
+      ${row(t("appearance.effects"), t("appearance.effectsDesc"), checkbox("appearance.effects", pref("effects", true), t("appearance.effectsAria")))}
     </div>
-    <div class="appearance-group"><h3>Reproductor</h3>
-      ${row("Presentación del reproductor", "Cambia entre barra compacta, extendida y modo inmersivo.", `<select data-appearance="playerStyle" aria-label="Presentación del reproductor">${option("standard", "Estándar", pref("playerStyle", "standard"))}${option("compact", "Compacta", pref("playerStyle", "standard"))}${option("expanded", "Expandida", pref("playerStyle", "standard"))}${option("immersive", "Inmersiva", pref("playerStyle", "standard"))}</select>`)}
+    <div class="appearance-group"><h3>${t("appearance.groupPlayer")}</h3>
+      ${row(t("appearance.playerStyle"), t("appearance.playerStyleDesc"), `<select data-appearance="playerStyle" aria-label="${t("appearance.playerStyle")}">${option("standard", t("appearance.playerStyleStandard"), pref("playerStyle", "standard"))}${option("compact", t("appearance.playerStyleCompact"), pref("playerStyle", "standard"))}${option("expanded", t("appearance.playerStyleExpanded"), pref("playerStyle", "standard"))}${option("immersive", t("appearance.playerStyleImmersive"), pref("playerStyle", "standard"))}</select>`)}
     </div>
-    <div class="settings-actions"><button class="button button-secondary" data-action="reset-appearance">Restaurar valores originales del tema</button></div>
+    <div class="settings-actions"><button class="button button-secondary" data-action="reset-appearance">${t("appearance.resetTheme")}</button></div>
   </section>`;
 }
 
-function accountPanel(auth = {}) {
+function languageRow(preferences) {
+  const language = preferences["ui.language"] || "es";
+  const options = Object.entries(LANGUAGE_NAMES)
+    .map(([value, label]) => option(value, label, language))
+    .join("");
+  return row(t("account.language"), t("account.languageDesc"),
+    `<select data-preference="ui.language" aria-label="${t("account.language")}">${options}</select>`);
+}
+
+function accountPanel(preferences, auth = {}) {
   if (auth.authenticated) {
     const user = auth.user || {};
     const localCount = Number(auth.localCount) || 0;
-    return `<section class="settings-section"><div class="settings-section-heading"><span class="eyebrow">CUENTA</span><h2>Cuenta conectada</h2><p>Tu biblioteca, playlists, favoritos, historial y preferencias se cargan desde MySQL.</p></div>
-      ${row("Usuario", "Nombre visible de tu cuenta.", `<span class="setting-status">${escapeHtml(user.username || "")}</span>`)}
-      ${row("Correo", "Dirección asociada a la cuenta.", `<span class="setting-status">${escapeHtml(user.email || "")}</span>`)}
-      ${row("Sesión", "Cierra la sesión en este navegador. Tus datos permanecen en la cuenta.", `<button class="button button-secondary" data-action="logout">Cerrar sesión</button>`)}
+    return `<section class="settings-section"><div class="settings-section-heading"><span class="eyebrow">${t("account.eyebrow")}</span><h2>${t("account.connectedTitle")}</h2><p>${t("account.connectedDesc")}</p></div>
+      ${languageRow(preferences)}
+      ${row(t("account.user"), t("account.userDesc"), `<span class="setting-status">${escapeHtml(user.username || "")}</span>`)}
+      ${row(t("account.email"), t("account.emailDesc"), `<span class="setting-status">${escapeHtml(user.email || "")}</span>`)}
+      ${row(t("account.session"), t("account.sessionDesc"), `<button class="button button-secondary" data-action="logout">${t("account.logout")}</button>`)}
       ${localCount
-        ? `<div class="settings-notice"><strong>Música local disponible</strong><p>Tienes ${localCount} ${localCount === 1 ? "canción guardada" : "canciones guardadas"} en este navegador. Puedes subirlas a tu cuenta; los originales no se borrarán hasta que lo confirmes.</p><button class="button button-primary" data-action="migrate-local">Migrar música local</button></div>`
-        : `<p class="settings-footnote">No hay canciones locales pendientes de migrar.</p>`}
+        ? `<div class="settings-notice"><strong>${t("account.localMusicTitle")}</strong><p>${t("account.localMusicText", { count: localCount, thing: localCount === 1 ? t("account.savedSong") : t("account.savedSongs") })}</p><button class="button button-primary" data-action="migrate-local">${t("account.migrateLocal")}</button></div>`
+        : `<p class="settings-footnote">${t("account.noLocalPending")}</p>`}
     </section>`;
   }
 
-  return `<section class="settings-section"><div class="settings-section-heading"><span class="eyebrow">CUENTA</span><h2>Modo invitado</h2><p>Tu música y preferencias se almacenan localmente en este navegador.</p></div>
-    <div class="settings-notice"><strong>Inicia sesión o crea una cuenta</strong><p>Sin cuenta, todo se guarda en IndexedDB y funciona sin MySQL. Con una cuenta, la biblioteca, playlists, favoritos, historial y preferencias se sincronizan con la base de datos.</p></div>
-    <div class="settings-notice"><strong>Iniciar sesión</strong><p>Usa tu nombre de usuario o correo.</p>
+  return `<section class="settings-section"><div class="settings-section-heading"><span class="eyebrow">${t("account.eyebrow")}</span><h2>${t("account.guestTitle")}</h2><p>${t("account.guestDesc")}</p></div>
+    ${languageRow(preferences)}
+    <div class="settings-notice"><strong>${t("account.signInOrCreateTitle")}</strong><p>${t("account.signInOrCreateText")}</p></div>
+    <div class="settings-notice"><strong>${t("account.signInTitle")}</strong><p>${t("account.signInHint")}</p>
       <form class="toolbar" data-auth-form="login">
-        <input type="search" name="login" placeholder="Usuario o correo" aria-label="Usuario o correo" autocomplete="username" required>
-        <input type="password" name="password" placeholder="Contraseña" aria-label="Contraseña" autocomplete="current-password" required>
-        <button class="button button-primary" type="submit">Entrar</button>
+        <input type="search" name="login" placeholder="${t("account.usernameOrEmail")}" aria-label="${t("account.usernameOrEmail")}" autocomplete="username" required>
+        <input type="password" name="password" placeholder="${t("account.password")}" aria-label="${t("account.password")}" autocomplete="current-password" required>
+        <button class="button button-primary" type="submit">${t("account.signIn")}</button>
       </form>
     </div>
-    <div class="settings-notice"><strong>Crear cuenta</strong><p>La contraseña debe tener al menos 8 caracteres.</p>
+    <div class="settings-notice"><strong>${t("account.createTitle")}</strong><p>${t("account.passwordHint")}</p>
       <form class="toolbar" data-auth-form="register">
-        <input type="search" name="username" placeholder="Usuario" aria-label="Nombre de usuario" autocomplete="username" minlength="3" maxlength="50" required>
-        <input type="email" name="email" placeholder="Correo" aria-label="Correo electrónico" autocomplete="email" required>
-        <input type="password" name="password" placeholder="Contraseña" aria-label="Contraseña" autocomplete="new-password" minlength="8" required>
-        <button class="button button-primary" type="submit">Crear cuenta</button>
+        <input type="search" name="username" placeholder="${t("account.username")}" aria-label="${t("account.usernameAria")}" autocomplete="username" minlength="3" maxlength="50" required>
+        <input type="email" name="email" placeholder="${t("account.email")}" aria-label="${t("account.emailAria")}" autocomplete="email" required>
+        <input type="password" name="password" placeholder="${t("account.password")}" aria-label="${t("account.password")}" autocomplete="new-password" minlength="8" required>
+        <button class="button button-primary" type="submit">${t("account.createAccount")}</button>
       </form>
     </div>
-    ${row("Perfil", "No hay una cuenta vinculada.", `<span class="setting-status">Invitado</span>`)}
+    ${row(t("account.profile"), t("account.noProfile"), `<span class="setting-status">${t("account.guest")}</span>`)}
   </section>`;
 }
 
 function playbackPanel(preferences) {
-  return `<section class="settings-section"><div class="settings-section-heading"><span class="eyebrow">AUDIO</span><h2>Reproducción</h2><p>Controla cómo avanza el reproductor local.</p></div>
-    ${row("Continuar con la siguiente canción", "Avanza automáticamente al terminar la canción actual.", checkbox("playback.autoAdvance", preferences["playback.autoAdvance"] !== false, "Reproducción automática"))}
-    ${row("Aleatorio predeterminado", "Activa el modo aleatorio al abrir la aplicación.", checkbox("playback.shuffleDefault", Boolean(preferences["playback.shuffleDefault"]), "Aleatorio predeterminado"))}
-    ${row("Cola al finalizar", "Elige si conservar o vaciar la cola cuando termina.", `<select data-preference="playback.queueBehavior" aria-label="Comportamiento de cola">${option("keep", "Conservar la cola", preferences["playback.queueBehavior"] || "keep")}${option("clear", "Vaciar la cola", preferences["playback.queueBehavior"] || "keep")}</select>`)}
-    ${row("Volumen inicial", "Nivel utilizado al iniciar una nueva sesión.", rangeControl("playbackVolume", "Volumen inicial", Math.round((preferences["playback.volume"] ?? 0.8) * 100), 0, 100, "%"))}
-    ${row("Calidad de reproducción", "Los archivos locales se reproducen con su calidad original.", `<select aria-label="Calidad de reproducción" disabled><option>Calidad del archivo</option></select>`)}
-    ${row("Normalización de volumen", "El procesamiento de audio no está disponible en esta versión.", `<input type="checkbox" aria-label="Normalización no disponible" disabled>`)}
-    <div class="settings-notice"><strong>Reproducción en segundo plano</strong><p>El audio continúa mientras el navegador y el sistema operativo lo permitan; Sakai-Sound no altera ese comportamiento.</p></div>
+  return `<section class="settings-section"><div class="settings-section-heading"><span class="eyebrow">${t("playback.eyebrow")}</span><h2>${t("playback.title")}</h2><p>${t("playback.desc")}</p></div>
+    ${row(t("playback.autoAdvance"), t("playback.autoAdvanceDesc"), checkbox("playback.autoAdvance", preferences["playback.autoAdvance"] !== false, t("playback.autoAdvanceAria")))}
+    ${row(t("playback.shuffleDefault"), t("playback.shuffleDesc"), checkbox("playback.shuffleDefault", Boolean(preferences["playback.shuffleDefault"]), t("playback.shuffleDefault")))}
+    ${row(t("playback.queueBehavior"), t("playback.queueDesc"), `<select data-preference="playback.queueBehavior" aria-label="${t("playback.queueAria")}">${option("keep", t("playback.keepQueue"), preferences["playback.queueBehavior"] || "keep")}${option("clear", t("playback.clearQueue"), preferences["playback.queueBehavior"] || "keep")}</select>`)}
+    ${row(t("playback.volume"), t("playback.volumeDesc"), rangeControl("playbackVolume", t("playback.volume"), Math.round((preferences["playback.volume"] ?? 0.8) * 100), 0, 100, "%"))}
+    ${row(t("playback.quality"), t("playback.qualityDesc"), `<select aria-label="${t("playback.quality")}" disabled><option>${t("playback.qualityOption")}</option></select>`)}
+    ${row(t("playback.normalization"), t("playback.normalizationDesc"), `<input type="checkbox" aria-label="${t("playback.normalizationAria")}" disabled>`)}
+    <div class="settings-notice"><strong>${t("playback.backgroundTitle")}</strong><p>${t("playback.backgroundText")}</p></div>
   </section>`;
 }
 
 function libraryPanel(preferences, libraryInfo, auth = {}) {
-  return `<section class="settings-section"><div class="settings-section-heading"><span class="eyebrow">TU COLECCIÓN</span><h2>Biblioteca</h2><p>Organización y almacenamiento de tus archivos.</p></div>
-    ${row("Orden predeterminado", "Orden usado al abrir la biblioteca.", `<select data-preference="library.sort" aria-label="Orden predeterminado">${option("added", "Añadidas recientemente", preferences["library.sort"] || "added")}${option("title", "Título", preferences["library.sort"] || "added")}${option("artist", "Artista", preferences["library.sort"] || "added")}${option("album", "Álbum", preferences["library.sort"] || "added")}</select>`)}
-    ${row("Vista de lista", "La vista detallada conserva waveform y metadatos.", `<select data-preference="library.view" aria-label="Vista de biblioteca">${option("detailed", "Detallada", preferences["library.view"] || "detailed")}${option("compact", "Compacta", preferences["library.view"] || "detailed")}</select>`)}
-    ${row("Después de importar", "Elige si abrir la biblioteca o permanecer en la página.", `<select data-preference="library.afterImport" aria-label="Después de importar">${option("library", "Abrir biblioteca", preferences["library.afterImport"] || "library")}${option("stay", "Mantener la página actual", preferences["library.afterImport"] || "library")}</select>`)}
-    ${row("Almacenamiento de audio", `${libraryInfo.count} canciones · ${libraryInfo.size}`, `<button class="button button-secondary" data-action="clear-library">${auth.authenticated ? "Vaciar biblioteca de la cuenta" : "Vaciar biblioteca"}</button>`)}
-    <p class="settings-footnote">${auth.authenticated ? "Con una cuenta, tus canciones se guardan en MySQL y se reproducen en streaming." : "Los archivos de audio se guardan en IndexedDB de este navegador y no se envían a un servidor."}</p>
+  const songWord = libraryInfo.count === 1 ? t("common.song") : t("common.songs");
+  return `<section class="settings-section"><div class="settings-section-heading"><span class="eyebrow">${t("nav.yourCollection")}</span><h2>${t("page.library.title")}</h2><p>${t("libSettings.desc")}</p></div>
+    ${row(t("libSettings.sort"), t("libSettings.sortDesc"), `<select data-preference="library.sort" aria-label="${t("libSettings.sort")}">${option("added", t("common.sortAdded"), preferences["library.sort"] || "added")}${option("title", t("common.sortTitle"), preferences["library.sort"] || "added")}${option("artist", t("common.sortArtist"), preferences["library.sort"] || "added")}${option("album", t("common.sortAlbum"), preferences["library.sort"] || "added")}</select>`)}
+    ${row(t("libSettings.view"), t("libSettings.viewDesc"), `<select data-preference="library.view" aria-label="${t("libSettings.viewAria")}">${option("detailed", t("libSettings.viewDetailed"), preferences["library.view"] || "detailed")}${option("compact", t("appearance.densityCompact"), preferences["library.view"] || "detailed")}</select>`)}
+    ${row(t("libSettings.afterImport"), t("libSettings.afterImportDesc"), `<select data-preference="library.afterImport" aria-label="${t("libSettings.afterImport")}">${option("library", t("libSettings.openLibrary"), preferences["library.afterImport"] || "library")}${option("stay", t("libSettings.stayPage"), preferences["library.afterImport"] || "library")}</select>`)}
+    ${row(t("libSettings.storage"), `${libraryInfo.count} ${songWord} · ${libraryInfo.size}`, `<button class="button button-secondary" data-action="clear-library">${auth.authenticated ? t("libSettings.clearAccount") : t("libSettings.clearGuest")}</button>`)}
+    <p class="settings-footnote">${auth.authenticated ? t("libSettings.footnoteAccount") : t("libSettings.footnoteGuest")}</p>
   </section>`;
 }
 
 function notificationsPanel(preferences) {
-  return `<section class="settings-section"><div class="settings-section-heading"><span class="eyebrow">AVISOS</span><h2>Notificaciones</h2><p>Controla los mensajes breves mostrados dentro de Sakai-Sound.</p></div>
-    ${row("Mensajes de la aplicación", "Importaciones y acciones muestran avisos cuando está activado.", checkbox("notifications.enabled", preferences["notifications.enabled"] !== false, "Activar mensajes de la aplicación"))}
-    ${row("Notificaciones del sistema", "Las notificaciones del sistema no están implementadas.", `<button class="button button-secondary" disabled>No disponible</button>`)}
+  return `<section class="settings-section"><div class="settings-section-heading"><span class="eyebrow">${t("notifSettings.eyebrow")}</span><h2>${t("settings.catNotifications")}</h2><p>${t("notifSettings.desc")}</p></div>
+    ${row(t("notifSettings.appMessages"), t("notifSettings.appMessagesDesc"), checkbox("notifications.enabled", preferences["notifications.enabled"] !== false, t("notifSettings.appMessagesAria")))}
+    ${row(t("notifSettings.system"), t("notifSettings.systemDesc"), `<button class="button button-secondary" disabled>${t("common.unavailable")}</button>`)}
   </section>`;
 }
 
 function privacyPanel(preferences) {
-  return `<section class="settings-section"><div class="settings-section-heading"><span class="eyebrow">DATOS LOCALES</span><h2>Privacidad</h2><p>Gestiona los datos de escucha guardados en este dispositivo.</p></div>
-    ${row("Guardar historial", "Registra las canciones reproducidas en esta biblioteca.", checkbox("privacy.historyEnabled", preferences["privacy.historyEnabled"] !== false, "Guardar historial"))}
-    ${row("Borrar historial", "Elimina las reproducciones registradas, sin borrar canciones.", `<button class="button button-secondary" data-action="clear-history">Borrar historial</button>`)}
-    <div class="settings-notice settings-danger"><strong>Eliminar datos locales</strong><p>Borra música importada, playlists, favoritos, historial y ajustes de este navegador. Esta acción no se puede deshacer.</p><button class="button button-danger" data-action="clear-local-data">Eliminar todos mis datos locales</button></div>
+  return `<section class="settings-section"><div class="settings-section-heading"><span class="eyebrow">${t("privacySettings.eyebrow")}</span><h2>${t("settings.catPrivacy")}</h2><p>${t("privacySettings.desc")}</p></div>
+    ${row(t("privacySettings.saveHistory"), t("privacySettings.saveHistoryDesc"), checkbox("privacy.historyEnabled", preferences["privacy.historyEnabled"] !== false, t("privacySettings.saveHistory")))}
+    ${row(t("privacySettings.clearHistory"), t("privacySettings.clearHistoryDesc"), `<button class="button button-secondary" data-action="clear-history">${t("privacySettings.clearHistory")}</button>`)}
+    <div class="settings-notice settings-danger"><strong>${t("privacySettings.dangerTitle")}</strong><p>${t("privacySettings.dangerText")}</p><button class="button button-danger" data-action="clear-local-data">${t("privacySettings.dangerButton")}</button></div>
   </section>`;
 }
 
 export function SettingsPanel(category, preferences, libraryInfo, auth = {}) {
   const current = CATEGORIES.some(([id]) => id === category) ? category : "appearance";
   const content = {
-    account: accountPanel(auth),
+    account: accountPanel(preferences, auth),
     playback: playbackPanel(preferences),
     appearance: appearancePanel(preferences),
     library: libraryPanel(preferences, libraryInfo, auth),
@@ -172,8 +187,8 @@ export function SettingsPanel(category, preferences, libraryInfo, auth = {}) {
     privacy: privacyPanel(preferences)
   }[current];
   return `<div class="settings-layout">
-    <nav class="settings-nav" aria-label="Categorías de configuración">${CATEGORIES.map(([id, label, icon]) =>
-      `<button class="settings-nav-link${id === current ? " is-active" : ""}" data-settings-category="${id}" aria-current="${id === current ? "page" : "false"}"><span aria-hidden="true">${icon}</span>${label}</button>`
+    <nav class="settings-nav" aria-label="${t("settings.navAria")}">${CATEGORIES.map(([id, labelKey, icon]) =>
+      `<button class="settings-nav-link${id === current ? " is-active" : ""}" data-settings-category="${id}" aria-current="${id === current ? "page" : "false"}"><span aria-hidden="true">${icon}</span>${t(labelKey)}</button>`
     ).join("")}</nav>
     <div class="settings-content">${content}</div>
   </div>`;
