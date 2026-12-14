@@ -12,8 +12,8 @@ header('Content-Type: text/html; charset=utf-8');
   <meta name="description" content="Sakai-Sound: tu música, organizada y reproducida desde este dispositivo.">
   <title>Sakai-Sound</title>
   <link rel="stylesheet" href="assets/css/tokens.css?v=5">
-  <link rel="stylesheet" href="assets/css/app.css?v=9">
-  <script type="module" src="assets/js/app.js?v=17"></script>
+  <link rel="stylesheet" href="assets/css/app.css?v=10">
+  <script type="module" src="assets/js/app.js?v=18"></script>
 </head>
 <body>
   <div class="app-shell" id="app">

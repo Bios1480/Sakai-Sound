@@ -323,7 +323,6 @@ async function playYouTubeVideo(videoId) {
   player.audio?.pause?.();
   const modal = document.querySelector("#youtube-player-modal");
   modal.hidden = false;
-  document.body.classList.add("modal-open");
   try {
     await ensureYouTubeIframeAPI();
     if (youtubeEmbedPlayer?.destroy) youtubeEmbedPlayer.destroy();
@@ -331,7 +330,11 @@ async function playYouTubeVideo(videoId) {
     youtubeEmbedPlayer = new window.YT.Player("youtube-player-frame", {
       width: "100%", height: "100%", videoId,
       playerVars: { autoplay: 1, playsinline: 1, rel: 0, origin: window.location.origin },
-      events: { onError: () => notify("Este video no permite reproducción integrada. Ábrelo directamente en YouTube.", { force: true }) }
+      events: {
+        onError: () => notify("Este video no permite reproducción integrada. Ábrelo directamente en YouTube.", { force: true }),
+        // Al terminar el video el mini-reproductor se cierra solo.
+        onStateChange: event => { if (event.data === 0) closeYouTubePlayer(); }
+      }
     });
   } catch (error) {
     closeYouTubePlayer();
@@ -342,7 +345,6 @@ async function playYouTubeVideo(videoId) {
 function closeYouTubePlayer() {
   const modal = document.querySelector("#youtube-player-modal");
   if (modal) modal.hidden = true;
-  document.body.classList.remove("modal-open");
   if (youtubeEmbedPlayer?.destroy) youtubeEmbedPlayer.destroy();
   youtubeEmbedPlayer = null;
 }
@@ -708,6 +710,7 @@ async function startHistory(track, listened = 0) {
 }
 
 async function playTracks(track, list) {
+  if (youtubeEmbedPlayer) closeYouTubePlayer();
   if (!track?.audio && !track?.streamUrl) throw new Error("No se encontró el archivo de audio de esta canción.");
   const listened = listenedSecondsFor(track);
   await player.play(track, list);
@@ -717,6 +720,7 @@ async function playTracks(track, list) {
 }
 
 async function playById(id) {
+  if (youtubeEmbedPlayer) closeYouTubePlayer();
   const track = getSong(id);
   if (!track) return;
   const listened = listenedSecondsFor(track);
