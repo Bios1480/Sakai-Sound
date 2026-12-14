@@ -37,7 +37,12 @@ return function (TestRunner $t): void {
         $t->assertSame('utf8mb4_unicode_ci', (string) $table['TABLE_COLLATION'], "La tabla {$table['TABLE_NAME']} usa utf8mb4_unicode_ci.");
     }
 
-    // Claves primarias: una por tabla.
+    // Claves primarias. Todas usan una columna salvo las tablas de subida
+    // fragmentada, cuya PK compuesta es intencional (ver schema.sql).
+    $expectedPrimaryKeys = array_fill_keys($expectedTables, 1);
+    $expectedPrimaryKeys['upload_sessions'] = 2; // (usuario_id, upload_id)
+    $expectedPrimaryKeys['upload_chunks'] = 3;    // (usuario_id, upload_id, idx)
+
     $stmt = $pdo->prepare(
         "SELECT TABLE_NAME, COUNT(*) AS pk_columns
          FROM information_schema.STATISTICS
@@ -49,8 +54,8 @@ return function (TestRunner $t): void {
     foreach ($stmt->fetchAll() as $row) {
         $primaryKeys[(string) $row['TABLE_NAME']] = (int) $row['pk_columns'];
     }
-    foreach ($expectedTables as $table) {
-        $t->assertSame(1, $primaryKeys[$table] ?? 0, "La tabla {$table} tiene clave primaria.");
+    foreach ($expectedPrimaryKeys as $table => $expectedColumns) {
+        $t->assertSame($expectedColumns, $primaryKeys[$table] ?? 0, "La tabla {$table} tiene clave primaria.");
     }
 
     // Claves foráneas esperadas y reglas referenciales.
@@ -148,15 +153,24 @@ return function (TestRunner $t): void {
     $t->assertTrue(in_array(strtolower((string) ($columns['configuraciones_usuario.configuraciones']['DATA_TYPE'] ?? '')), ['json', 'longtext'], true), 'configuraciones_usuario.configuraciones admite JSON.');
     $t->assertSame("enum('upload','youtube','local')", strtolower((string) ($columns['musicas.origen']['COLUMN_TYPE'] ?? '')), 'musicas.origen distingue upload, youtube y local.');
 
-    // Restricciones CHECK.
-    $stmt = $pdo->prepare(
-        "SELECT CONSTRAINT_NAME FROM information_schema.TABLE_CONSTRAINTS
-         WHERE TABLE_SCHEMA = :db AND CONSTRAINT_TYPE = 'CHECK'"
-    );
-    $stmt->execute([':db' => $db]);
-    $checks = array_column($stmt->fetchAll(), 'CONSTRAINT_NAME');
-    foreach (['chk_archivos_tamano', 'chk_archivos_checksum', 'chk_musicas_youtube', 'chk_config_json', 'chk_cache_clave'] as $check) {
-        $t->assertTrue(in_array($check, $checks, true), "Existe la restricción CHECK {$check}.");
+    // Restricciones CHECK. TiDB Serverless acepta el DDL CHECK pero lo
+    // descarta: no lo materializa en information_schema ni lo aplica, así que
+    // en ese motor se omite la verificación (la validación real la hace la
+    // aplicación antes de escribir).
+    $isTiDB = TestRunner::isTiDB($pdo);
+
+    if ($isTiDB) {
+        $t->skip('Restricciones CHECK: no aplicables en TiDB Serverless (el motor las descarta del DDL).');
+    } else {
+        $stmt = $pdo->prepare(
+            "SELECT CONSTRAINT_NAME FROM information_schema.TABLE_CONSTRAINTS
+             WHERE TABLE_SCHEMA = :db AND CONSTRAINT_TYPE = 'CHECK'"
+        );
+        $stmt->execute([':db' => $db]);
+        $checks = array_column($stmt->fetchAll(), 'CONSTRAINT_NAME');
+        foreach (['chk_archivos_tamano', 'chk_archivos_checksum', 'chk_musicas_youtube', 'chk_config_json', 'chk_cache_clave'] as $check) {
+            $t->assertTrue(in_array($check, $checks, true), "Existe la restricción CHECK {$check}.");
+        }
     }
 
     // Vistas sin contenido binario.

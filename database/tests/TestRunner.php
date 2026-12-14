@@ -7,8 +7,32 @@ final class TestRunner
 
     private int $failed = 0;
 
+    private int $skipped = 0;
+
     /** @var list<string> */
     private array $failures = [];
+
+    /**
+     * Detecta TiDB (Serverless incluido): MySQL-compatible, pero descarta las
+     * restricciones CHECK del DDL y no las materializa en information_schema.
+     */
+    public static function isTiDB(PDO $pdo): bool
+    {
+        try {
+            $version = (string) $pdo->query('SELECT VERSION()')->fetchColumn();
+
+            return stripos($version, 'TiDB') !== false;
+        } catch (Throwable $exception) {
+            return false;
+        }
+    }
+
+    /** Marca una aserción como no aplicable en este motor (no cuenta como fallo). */
+    public function skip(string $message): void
+    {
+        $this->skipped++;
+        echo '  [SKIP] ' . $message . "\n";
+    }
 
     public function section(string $name): void
     {
@@ -86,6 +110,10 @@ final class TestRunner
         echo "\n----------------------------------------\n";
         echo "Pruebas correctas: {$this->passed}\n";
         echo "Pruebas fallidas: {$this->failed}\n";
+
+        if ($this->skipped > 0) {
+            echo "Pruebas omitidas (no aplicables a este motor): {$this->skipped}\n";
+        }
 
         if ($this->failures !== []) {
             echo "Fallos:\n";

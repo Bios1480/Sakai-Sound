@@ -8,14 +8,16 @@ return function (TestRunner $t): void {
     $t->assertTrue($pdo instanceof PDO, 'La conexión PDO se creó correctamente.');
 
     $version = (string) $pdo->query('SELECT VERSION()')->fetchColumn();
-    $engine = str_contains($version, 'MariaDB') ? 'MariaDB' : 'MySQL';
+    $isTiDB = stripos($version, 'TiDB') !== false;
+    $engine = $isTiDB ? 'TiDB' : (str_contains($version, 'MariaDB') ? 'MariaDB' : 'MySQL');
     echo "  Servidor: {$engine} {$version}\n";
 
-    $t->assertTrue(in_array($engine, ['MySQL', 'MariaDB'], true), 'El motor detectado es MySQL o MariaDB.');
+    $t->assertTrue(in_array($engine, ['MySQL', 'MariaDB', 'TiDB'], true), 'El motor detectado es MySQL, MariaDB o TiDB.');
     $t->assertTrue(version_compare(PHP_VERSION, '8.0.0', '>='), 'PHP 8.0 o superior está en ejecución.');
 
     $database = (string) $pdo->query('SELECT DATABASE()')->fetchColumn();
-    $t->assertSame('sakai_sound', $database, 'La conexión está seleccionando la base de datos sakai_sound.');
+    $expectedDatabase = Database::databaseName();
+    $t->assertSame($expectedDatabase, $database, "La conexión está seleccionando la base de datos {$expectedDatabase}.");
 
     $charset = (string) $pdo->query('SELECT @@character_set_database')->fetchColumn();
     $collation = (string) $pdo->query('SELECT @@collation_database')->fetchColumn();
