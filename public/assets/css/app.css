@@ -723,4 +723,4 @@ body[data-density="compact"] .track-card { --card-padding: 9px; --card-gap: 7px;
 #youtube-player-host { width:100%; aspect-ratio:16/9; min-height:0; overflow:hidden; border-radius:var(--radius-md); background:#000; }
 #youtube-player-host iframe { width:100%; height:100%; border:0; }
 .youtube-modal-dialog p { margin:8px 0 0; color:var(--text-muted); font-size:9px; line-height:1.4; }
-@media(max-width:600px) { .youtube-modal { right:8px; left:8px; width:auto; bottom:calc(min(var(--player-height), 60vh) + 46px); } .youtube-modal-dialog { padding:10px; } .lyrics-track { align-items:flex-start; } }
+@media(max-width:600px) { .youtube-modal { right:10px; left:auto; width:min(200px, 56vw); bottom:calc(min(var(--player-height), 60vh) + 40px); } .youtube-modal-dialog { padding:8px; } .youtube-modal-dialog header { margin-bottom:6px; font-size:11px; } .youtube-modal-dialog p { display:none; } .lyrics-track { align-items:flex-start; } }
