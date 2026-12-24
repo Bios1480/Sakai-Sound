@@ -11,9 +11,9 @@ header('Content-Type: text/html; charset=utf-8');
   <meta name="theme-color" content="#070b14">
   <meta name="description" content="Sakai-Sound: tu música, organizada y reproducida desde este dispositivo.">
   <title>Sakai-Sound</title>
-  <link rel="stylesheet" href="assets/css/tokens.css?v=7">
-  <link rel="stylesheet" href="assets/css/app.css?v=13">
-  <script type="module" src="assets/js/app.js?v=25"></script>
+  <link rel="stylesheet" href="assets/css/tokens.css?v=8">
+  <link rel="stylesheet" href="assets/css/app.css?v=14">
+  <script type="module" src="assets/js/app.js?v=26"></script>
 </head>
 <body>
   <div class="app-shell" id="app">
@@ -97,8 +97,6 @@ header('Content-Type: text/html; charset=utf-8');
       <a href="#/" data-route="/">⌂<span data-i18n="nav.home">Inicio</span></a>
       <a href="#/explore" data-route="/explore">⌕<span data-i18n="nav.explore">Explorar</span></a>
       <a href="#/library" data-route="/library">▤<span data-i18n="nav.library">Biblioteca</span></a>
-      <a href="#/playlists" data-route="/playlists">☷<span data-i18n="nav.playlists">Playlists</span></a>
-      <a href="#/albums" data-route="/albums">▣<span data-i18n="nav.albums">Álbumes</span></a>
     </nav>
     <input id="audio-files" type="file" accept="audio/*,.flac" multiple hidden>
   </div>

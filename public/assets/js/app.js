@@ -153,13 +153,48 @@ function renderHome() {
     albumsMap.get(name).push(song);
   }
   const albumEntries = [...albumsMap.entries()].slice(0, 4);
+  const keepListening = [...recentHistory, ...favoriteSongs.filter(song => !recentHistory.some(item => item.id === song.id))].slice(0, 6);
 
-  return `<section class="quick-section" aria-label="${t("home.recentAdded")}">
-      <div class="quick-grid">${quickItems.map(quickChip).join("")}</div>
-    </section>
+  const categories = [
+    ["/favorites", t("nav.favorites")],
+    ["/playlists", t("nav.playlists")],
+    ["/albums", t("nav.albums")],
+    ["/history", t("nav.history")],
+    ["/discover", t("nav.discover")]
+  ];
+
+  const header = `<div class="home-header">
+      <div class="home-title-block">
+        <span class="eyebrow">${t("home.heroEyebrow")}</span>
+        <h2>${t("home.heroTitle")}</h2>
+      </div>
+      <div class="home-header-actions">
+        <button class="icon-button home-import" type="button" data-action="import" aria-label="${t("shell.importMusic")}">＋</button>
+        <a class="icon-button" href="#/settings" aria-label="${t("nav.settings")}">⚙</a>
+      </div>
+    </div>
+    <nav class="category-chips" aria-label="${t("nav.yourCollection")}">
+      ${categories.map(([route, label]) => `<a href="#${route}" class="category-chip">${escapeHtml(label)}</a>`).join("")}
+    </nav>`;
+
+  const quickSection = quickItems.length
+    ? `<section class="quick-section" aria-label="${t("home.recentAdded")}">${sectionHeading(t("home.recentAdded"), "/library")}<div class="quick-grid">${quickItems.map(quickChip).join("")}</div></section>`
+    : "";
+
+  const keepSection = keepListening.length
+    ? `<section class="section keep-section">${sectionHeading(t("home.yourFavorites"), "/favorites")}<div class="keep-track">${keepListening.map(track => `<article class="keep-card${player.currentTrack?.id === track.id ? " is-playing" : ""}" data-track-id="${escapeHtml(track.id)}">
+        <button type="button" class="keep-card-main" data-action="play-track" aria-label="${escapeHtml(t("track.playSong", { title: track.title || t("common.noTitle") }))}">
+          <span class="cover cover-xl" aria-hidden="true">${trackInitials(track)}</span>
+          <span class="keep-card-copy"><strong>${escapeHtml(track.title || t("common.noTitle"))}</strong><span>${escapeHtml(track.artist || t("common.unknownArtist"))}</span></span>
+        </button>
+      </article>`).join("")}</div></section>`
+    : "";
+
+  return `${header}
+  ${quickSection}
+  ${keepSection}
   ${recent.length ? `<section class="section">${sectionHeading(t("home.recentAdded"), "/library")}${songList(recent)}</section>` :
     emptyState(t("home.emptyTitle"), t("home.emptyText"), `<button class="button button-primary" data-action="import">${t("common.importSongs")}</button>`)}
-  ${favoriteSongs.length ? `<section class="section">${sectionHeading(t("home.yourFavorites"), "/favorites")}${songList(favoriteSongs)}</section>` : ""}
   ${playlists.length ? `<section class="section">${sectionHeading(t("home.yourPlaylists"), "/playlists")}${renderPlaylistCards(playlists.slice(0, 4))}</section>` : ""}
   ${albumEntries.length ? `<section class="section">${sectionHeading(t("page.albums.title"), "/albums")}<div class="album-grid">${albumEntries.map(([name, tracks]) => albumTile(name, tracks)).join("")}</div></section>` : ""}`;
 }
