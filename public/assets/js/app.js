@@ -114,30 +114,66 @@ function songList(list, options = {}) {
   })).join("")}</div>`;
 }
 
+function trackInitials(track) {
+  return escapeHtml((track.title || "♫").trim().slice(0, 1).toUpperCase());
+}
+
+function quickChip(track) {
+  const artist = track.artist || t("common.unknownArtist");
+  const typeLabel = track.origin === "youtube" || track.youtubeId ? "YouTube" : t("common.noAlbum");
+  return `<article class="quick-chip${player.currentTrack?.id === track.id ? " is-playing" : ""}" data-track-id="${escapeHtml(track.id)}">
+    <button class="quick-chip-play" type="button" data-action="play-track" aria-label="${escapeHtml(t("track.playSong", { title: track.title || t("common.noTitle") }))}">
+      <span class="cover cover-sm" aria-hidden="true">${trackInitials(track)}</span>
+      <span class="quick-chip-copy"><strong>${escapeHtml(track.title || t("common.noTitle"))}</strong><span>${escapeHtml(artist)} · ${typeLabel}</span></span>
+      <span class="quick-chip-icon" aria-hidden="true">▶</span>
+    </button>
+  </article>`;
+}
+
+function albumTile(name, tracks) {
+  const first = tracks[0];
+  return `<article class="album-tile">
+    <button type="button" class="album-tile-main" data-action="open-album" data-album="${escapeHtml(name)}" aria-label="${escapeHtml(t("albums.openAria", { name }))}">
+      <span class="cover cover-lg" aria-hidden="true">${first ? trackInitials(first) : "▣"}</span>
+      <span class="album-tile-copy"><strong>${escapeHtml(name)}</strong><span>${tracks.length} ${tracks.length === 1 ? t("common.song") : t("common.songs")}</span></span>
+    </button>
+  </article>`;
+}
+
 function renderHome() {
-  const recent = sortedSongs().slice(0, 5);
+  const recent = sortedSongs().slice(0, 6);
   const favoriteSongs = songs.filter(song => song.favorite).slice(0, 4);
-  return `<section class="hero">
-    <div class="hero-copy"><span class="eyebrow">${t("home.heroEyebrow")}</span>
-      <h2>${t("home.heroTitle")}</h2>
-      <p>${t("home.heroText")}</p>
-      <button class="button button-primary" data-action="import">＋ ${t("shell.importMusic")}</button>
-    </div><img class="hero-logo" src="assets/images/sakai-sound-logo.jpg" alt="${escapeHtml(t("home.logoAlt"))}">
-  </section>
+  const recentHistory = history.slice(0, 4).map(item => getSong(item.songId)).filter(Boolean);
+  const quickItems = [...recentHistory, ...recent.filter(song => !recentHistory.some(item => item.id === song.id))].slice(0, 6);
+
+  const albumsMap = new Map();
+  for (const song of songs) {
+    const name = song.album || t("common.noAlbum");
+    if (!albumsMap.has(name)) albumsMap.set(name, []);
+    albumsMap.get(name).push(song);
+  }
+  const albumEntries = [...albumsMap.entries()].slice(0, 4);
+
+  return `<section class="quick-section" aria-label="${t("home.recentAdded")}">
+      <div class="quick-grid">${quickItems.map(quickChip).join("")}</div>
+    </section>
   ${recent.length ? `<section class="section">${sectionHeading(t("home.recentAdded"), "/library")}${songList(recent)}</section>` :
     emptyState(t("home.emptyTitle"), t("home.emptyText"), `<button class="button button-primary" data-action="import">${t("common.importSongs")}</button>`)}
   ${favoriteSongs.length ? `<section class="section">${sectionHeading(t("home.yourFavorites"), "/favorites")}${songList(favoriteSongs)}</section>` : ""}
-  ${playlists.length ? `<section class="section">${sectionHeading(t("home.yourPlaylists"), "/playlists")}${renderPlaylistCards(playlists.slice(0, 4))}</section>` : ""}`;
+  ${playlists.length ? `<section class="section">${sectionHeading(t("home.yourPlaylists"), "/playlists")}${renderPlaylistCards(playlists.slice(0, 4))}</section>` : ""}
+  ${albumEntries.length ? `<section class="section">${sectionHeading(t("page.albums.title"), "/albums")}<div class="album-grid">${albumEntries.map(([name, tracks]) => albumTile(name, tracks)).join("")}</div></section>` : ""}`;
 }
 
 function renderPlaylistCards(items) {
   return `<div class="collection-list">${items.map(playlist => {
     const count = playlist.songIds.length;
+    const firstTrack = (playlist.songIds || []).map(getSong).find(Boolean);
     return `<article class="collection-card">
-      <div class="collection-art" aria-hidden="true">♫</div>
-      <div class="collection-copy"><strong>${escapeHtml(playlist.name)}</strong><span>${count} ${count === 1 ? t("common.song") : t("common.songs")}</span></div>
+      <button type="button" class="collection-main" data-action="open-playlist" data-playlist-id="${escapeHtml(playlist.id)}" aria-label="${escapeHtml(t("albums.openAria", { name: playlist.name }))}">
+        <span class="cover cover-lg" aria-hidden="true">${firstTrack ? trackInitials(firstTrack) : "♫"}</span>
+        <span class="collection-copy"><strong>${escapeHtml(playlist.name)}</strong><span>${count} ${count === 1 ? t("common.song") : t("common.songs")}</span></span>
+      </button>
       <button class="icon-button" data-action="delete-playlist" data-playlist-id="${escapeHtml(playlist.id)}" aria-label="${escapeHtml(t("collection.deleteAria", { name: playlist.name }))}">×</button>
-      <button class="icon-button" data-action="open-playlist" data-playlist-id="${escapeHtml(playlist.id)}" aria-label="${escapeHtml(t("albums.openAria", { name: playlist.name }))}">›</button>
     </article>`;
   }).join("")}</div>`;
 }
@@ -681,10 +717,7 @@ function renderAlbums() {
       <button class="button button-primary" data-action="play-album" data-album="${escapeHtml(selectedAlbum)}">▶ ${t("albums.playAlbum")}</button></div>${songList(tracks)}`;
   }
   if (!albums.size) return emptyState(t("albums.emptyTitle"), t("albums.emptyText"));
-  return `<div class="collection-list">${[...albums.entries()].map(([name, tracks]) => `<article class="collection-card">
-    <div class="collection-art" aria-hidden="true">▣</div><div class="collection-copy"><strong>${escapeHtml(name)}</strong><span>${tracks.length} ${tracks.length === 1 ? t("common.song") : t("common.songs")}</span></div>
-    <button class="icon-button" data-action="open-album" data-album="${escapeHtml(name)}" aria-label="${escapeHtml(t("albums.openAria", { name }))}">›</button>
-  </article>`).join("")}</div>`;
+  return `<div class="album-grid">${[...albums.entries()].map(([name, tracks]) => albumTile(name, tracks)).join("")}</div>`;
 }
 
 function renderSettings() {

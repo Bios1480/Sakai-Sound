@@ -8,12 +8,12 @@ header('Content-Type: text/html; charset=utf-8');
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="theme-color" content="#101114">
+  <meta name="theme-color" content="#070b14">
   <meta name="description" content="Sakai-Sound: tu música, organizada y reproducida desde este dispositivo.">
   <title>Sakai-Sound</title>
-  <link rel="stylesheet" href="assets/css/tokens.css?v=6">
-  <link rel="stylesheet" href="assets/css/app.css?v=12">
-  <script type="module" src="assets/js/app.js?v=24"></script>
+  <link rel="stylesheet" href="assets/css/tokens.css?v=7">
+  <link rel="stylesheet" href="assets/css/app.css?v=13">
+  <script type="module" src="assets/js/app.js?v=25"></script>
 </head>
 <body>
   <div class="app-shell" id="app">
@@ -35,23 +35,21 @@ header('Content-Type: text/html; charset=utf-8');
     </header>
 
     <aside class="sidebar" id="sidebar" aria-label="Navegación principal" data-i18n-aria="nav.mainAria">
-      <div class="nav-label" data-i18n="nav.listen">ESCUCHA</div>
       <nav>
-        <a href="#/" data-route="/" class="nav-link">⌂ <span data-i18n="nav.home">Inicio</span></a>
-        <a href="#/discover" data-route="/discover" class="nav-link">◉ <span data-i18n="nav.discover">Descubrir</span></a>
-        <a href="#/explore" data-route="/explore" class="nav-link">⌕ <span data-i18n="nav.explore">Explorar</span></a>
+        <a href="#/" data-route="/" class="nav-link"><span class="nav-icon" aria-hidden="true">⌂</span> <span data-i18n="nav.home">Inicio</span></a>
+        <a href="#/explore" data-route="/explore" class="nav-link"><span class="nav-icon" aria-hidden="true">⌕</span> <span data-i18n="nav.explore">Explorar</span></a>
+        <a href="#/history" data-route="/history" class="nav-link"><span class="nav-icon" aria-hidden="true">◷</span> <span data-i18n="nav.history">Historial</span></a>
       </nav>
       <div class="nav-label nav-label-spaced" data-i18n="nav.yourCollection">TU COLECCIÓN</div>
       <nav>
-        <a href="#/library" data-route="/library" class="nav-link">▤ <span data-i18n="nav.library">Biblioteca</span></a>
-        <a href="#/favorites" data-route="/favorites" class="nav-link">♡ <span data-i18n="nav.favorites">Favoritos</span></a>
-        <a href="#/playlists" data-route="/playlists" class="nav-link">☷ <span data-i18n="nav.playlists">Playlists</span></a>
-        <a href="#/uploads" data-route="/uploads" class="nav-link">↑ <span data-i18n="nav.uploads">Mis subidas</span></a>
-        <a href="#/albums" data-route="/albums" class="nav-link">▣ <span data-i18n="nav.albums">Álbumes</span></a>
-        <a href="#/history" data-route="/history" class="nav-link">◷ <span data-i18n="nav.history">Historial</span></a>
+        <a href="#/library" data-route="/library" class="nav-link"><span class="nav-icon" aria-hidden="true">▤</span> <span data-i18n="nav.library">Biblioteca</span></a>
+        <a href="#/playlists" data-route="/playlists" class="nav-link"><span class="nav-icon" aria-hidden="true">☷</span> <span data-i18n="nav.playlists">Playlists</span></a>
+        <a href="#/albums" data-route="/albums" class="nav-link"><span class="nav-icon" aria-hidden="true">▣</span> <span data-i18n="nav.albums">Álbumes</span></a>
+        <a href="#/uploads" data-route="/uploads" class="nav-link"><span class="nav-icon" aria-hidden="true">↑</span> <span data-i18n="nav.uploads">Mis subidas</span></a>
+        <a href="#/favorites" data-route="/favorites" class="nav-link"><span class="nav-icon" aria-hidden="true">♡</span> <span data-i18n="nav.favorites">Favoritos</span></a>
       </nav>
       <div class="sidebar-bottom">
-        <a href="#/settings" data-route="/settings" class="nav-link">⚙ <span data-i18n="nav.settings">Configuración</span></a>
+        <a href="#/settings" data-route="/settings" class="nav-link"><span class="nav-icon" aria-hidden="true">⚙</span> <span data-i18n="nav.settings">Configuración</span></a>
         <div class="storage-note"><span class="status-dot"></span> Guardado en este dispositivo</div>
       </div>
     </aside>
@@ -73,8 +71,6 @@ header('Content-Type: text/html; charset=utf-8');
         <div class="player-art" id="player-art">♫</div>
         <div class="now-copy"><strong id="player-title">Elige una canción</strong><span id="player-artist">Tu biblioteca local</span></div>
         <button class="icon-button player-favorite" data-action="toggle-current-favorite" aria-label="Añadir a favoritos" data-i18n-aria="player.addFavorites">♡</button>
-        <button class="icon-button" data-action="add-current-to-playlist" aria-label="Agregar a playlist" data-i18n-aria="player.addToPlaylist">＋</button>
-        <button class="icon-button" data-action="open-queue" aria-label="Abrir cola" data-i18n-aria="player.openQueue">☷</button>
       </div>
       <div class="transport">
         <div class="transport-buttons">
@@ -91,15 +87,18 @@ header('Content-Type: text/html; charset=utf-8');
         </div>
       </div>
       <div class="player-tools">
+        <button class="icon-button" data-action="add-current-to-playlist" aria-label="Agregar a playlist" data-i18n-aria="player.addToPlaylist">＋</button>
+        <button class="icon-button" data-action="open-queue" aria-label="Abrir cola" data-i18n-aria="player.openQueue">☷</button>
         <button class="icon-button lyrics-shortcut" data-action="open-lyrics" aria-label="Abrir letras" data-i18n-aria="player.lyricsAria" title="Letras" data-i18n-title="player.lyricsTitle">Aa</button>
         <input id="volume" type="range" min="0" max="1" step="0.01" value="0.8" aria-label="Volumen" data-i18n-aria="player.volumeAria">
       </div>
     </footer>
     <nav class="mobile-nav" aria-label="Navegación móvil" data-i18n-aria="nav.mobileAria">
       <a href="#/" data-route="/">⌂<span data-i18n="nav.home">Inicio</span></a>
+      <a href="#/explore" data-route="/explore">⌕<span data-i18n="nav.explore">Explorar</span></a>
       <a href="#/library" data-route="/library">▤<span data-i18n="nav.library">Biblioteca</span></a>
       <a href="#/playlists" data-route="/playlists">☷<span data-i18n="nav.playlists">Playlists</span></a>
-      <a href="#/settings" data-route="/settings">⚙<span data-i18n="nav.settingsShort">Ajustes</span></a>
+      <a href="#/albums" data-route="/albums">▣<span data-i18n="nav.albums">Álbumes</span></a>
     </nav>
     <input id="audio-files" type="file" accept="audio/*,.flac" multiple hidden>
   </div>
