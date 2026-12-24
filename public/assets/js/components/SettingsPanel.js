@@ -22,14 +22,14 @@ const THEME_NAMES = {
 };
 
 const COLORS = {
-  dark: { accent: "#ff7043", background: "#101114", surface: "#181a1f", surfaceElevated: "#252830", text: "#f1f1f2", textSecondary: "#a1a1aa", border: "#30323a" },
+  dark: { accent: "#4f8ff7", background: "#070b14", surface: "#0d1524", surfaceElevated: "#152238", text: "#e8eef7", textSecondary: "#98a8bf", border: "#1e2e4a" },
   minimal: { accent: "#262a30", background: "#f2f3f5", surface: "#fafafa", surfaceElevated: "#e8e9ec", text: "#202126", textSecondary: "#6d7077", border: "#dfe1e5" },
-  glassmorphism: { accent: "#78d6cb", background: "#0b1327", surface: "#1b2a44", surfaceElevated: "#263c5c", text: "#edf5f5", textSecondary: "#a6b5ba", border: "#3c5159" },
-  retro: { accent: "#e8ad61", background: "#1b1713", surface: "#28221b", surfaceElevated: "#393027", text: "#f3eadc", textSecondary: "#c5b8a4", border: "#514434" },
-  cyberpunk: { accent: "#ff4fd8", background: "#0d1018", surface: "#151a26", surfaceElevated: "#202a39", text: "#f2f2fa", textSecondary: "#aab2c2", border: "#374354" },
-  neon: { accent: "#b69aff", background: "#10101a", surface: "#191929", surfaceElevated: "#25253a", text: "#f4f1ff", textSecondary: "#b0abc4", border: "#3d3a56" },
-  monochrome: { accent: "#dedede", background: "#111111", surface: "#1a1a1a", surfaceElevated: "#292929", text: "#f0f0f0", textSecondary: "#aaaaaa", border: "#393939" },
-  custom: { accent: "#ff7043", background: "#101114", surface: "#181a1f", surfaceElevated: "#252830", text: "#f1f1f2", textSecondary: "#a1a1aa", border: "#30323a" }
+  glassmorphism: { accent: "#5cc8e6", background: "#081226", surface: "#122544", surfaceElevated: "#1c3a66", text: "#e6f2fb", textSecondary: "#9db8d4", border: "#2a4d77" },
+  retro: { accent: "#8fa8d8", background: "#0a0f1c", surface: "#101a2e", surfaceElevated: "#182740", text: "#dfe9f7", textSecondary: "#93a6c2", border: "#243754" },
+  cyberpunk: { accent: "#6f7df0", background: "#050a14", surface: "#0b1626", surfaceElevated: "#122338", text: "#e6f0fd", textSecondary: "#93a9c9", border: "#1e3857" },
+  neon: { accent: "#9a8cf5", background: "#0a0e1e", surface: "#121830", surfaceElevated: "#1b2348", text: "#edf0ff", textSecondary: "#a5add6", border: "#2b3463" },
+  monochrome: { accent: "#c9d6e8", background: "#0d1117", surface: "#161c26", surfaceElevated: "#1f2837", text: "#eef2f8", textSecondary: "#9aa7ba", border: "#2a3648" },
+  custom: { accent: "#4f8ff7", background: "#070b14", surface: "#0d1524", surfaceElevated: "#152238", text: "#e8eef7", textSecondary: "#98a8bf", border: "#1e2e4a" }
 };
 
 function option(value, label, selected) {
