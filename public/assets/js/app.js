@@ -237,7 +237,7 @@ function renderLibrary(route) {
   return `<div class="toolbar">
     ${route === "/library" ? `<input id="library-filter" type="search" placeholder="${t("library.filterPlaceholder")}" aria-label="${t("library.filterAria")}">` : ""}
     ${route === "/library" ? `<label class="visually-hidden" for="library-sort">${t("library.sortAria")}</label><select id="library-sort" aria-label="${t("library.sortAria")}"><option value="added">${t("common.sortAdded")}</option><option value="title">${t("common.sortTitle")}</option><option value="artist">${t("common.sortArtist")}</option><option value="album">${t("common.sortAlbum")}</option></select>` : ""}
-    ${route === "/explore" ? `<input id="explore-filter" type="search" value="${escapeHtml(searchTerm)}" placeholder="${t("explore.filterPlaceholder")}" aria-label="${t("explore.filterAria")}">` : ""}
+    ${route === "/explore" ? `<form id="explore-search-form" class="explore-search-form" role="search"><input id="explore-filter" type="search" value="${escapeHtml(searchTerm)}" placeholder="${t("explore.filterPlaceholder")}" aria-label="${t("explore.filterAria")}"><button class="button button-primary" type="submit">${t("shell.searchAria")}</button></form>` : ""}
     ${["/library", "/uploads"].includes(route) ? `<button class="button button-primary" data-action="import">＋ ${t("common.importShort")}</button>` : ""}
   </div>
   <div id="library-results">${list.length ? songList(list, { showDelete: ["/library", "/uploads"].includes(route) }) : emptyState(...emptyCopy, ["/library", "/uploads"].includes(route) ? `<button class="button button-primary" data-action="import">${t("common.importSongs")}</button>` : "")}</div>
@@ -1486,6 +1486,12 @@ document.addEventListener("click", event => {
   if (lyricsButton) { showLrclibLyrics(lyricsButton.dataset.showLyrics); return; }
   if (event.target.closest("[data-close-lyrics]")) { selectedLyrics = null; renderPage("/explore"); return; }
   if (event.target.closest("[data-close-youtube]")) { closeYouTubePlayer(); return; }
+  const accountButton = event.target.closest('[data-action="open-account"]');
+  if (accountButton) {
+    settingsCategory = "account";
+    router.navigate("/settings");
+    return;
+  }
   const settingsCategoryButton = event.target.closest("[data-settings-category]");
   if (settingsCategoryButton) {
     settingsCategory = settingsCategoryButton.dataset.settingsCategory;
@@ -1513,15 +1519,27 @@ document.addEventListener("click", event => {
   if (event.target.closest("[data-route]")) document.querySelector("#sidebar").classList.remove("is-mobile-open");
 });
 
-document.querySelector("#search-form").addEventListener("submit", event => {
-  event.preventDefault();
-  searchTerm = document.querySelector("#global-search").value.trim();
+function runGlobalSearch(rawValue) {
+  searchTerm = String(rawValue ?? "").trim();
   if (searchTerm.length < 2) {
     notify(t("notify.searchMinChars"));
     return;
   }
+  const globalInput = document.querySelector("#global-search");
+  if (globalInput && globalInput.value !== searchTerm) globalInput.value = searchTerm;
   router.navigate("/explore");
   searchYouTube(searchTerm);
+}
+
+document.querySelector("#search-form").addEventListener("submit", event => {
+  event.preventDefault();
+  runGlobalSearch(document.querySelector("#global-search").value);
+});
+
+document.addEventListener("submit", event => {
+  if (event.target.id !== "explore-search-form") return;
+  event.preventDefault();
+  runGlobalSearch(document.querySelector("#explore-filter")?.value ?? "");
 });
 
 async function applySessionChange(message) {
@@ -1586,6 +1604,8 @@ document.addEventListener("input", event => {
     themeService.set("playback.volume", volume).catch(showError);
   }
   if (event.target.id === "explore-filter") {
+    // Barra secundaria = segunda representación de la búsqueda principal:
+    // filtra la biblioteca al escribir y busca completa al enviar (submit).
     searchTerm = event.target.value.trim();
     const query = searchTerm.toLocaleLowerCase();
     const result = songs.filter(song => `${song.title} ${song.artist} ${song.album}`.toLocaleLowerCase().includes(query));

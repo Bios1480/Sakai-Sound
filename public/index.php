@@ -12,8 +12,8 @@ header('Content-Type: text/html; charset=utf-8');
   <meta name="description" content="Sakai-Sound: tu música, organizada y reproducida desde este dispositivo.">
   <title>Sakai-Sound</title>
   <link rel="stylesheet" href="assets/css/tokens.css?v=8">
-  <link rel="stylesheet" href="assets/css/app.css?v=14">
-  <script type="module" src="assets/js/app.js?v=26"></script>
+  <link rel="stylesheet" href="assets/css/app.css?v=15">
+  <script type="module" src="assets/js/app.js?v=27"></script>
 </head>
 <body>
   <div class="app-shell" id="app">
@@ -29,8 +29,8 @@ header('Content-Type: text/html; charset=utf-8');
         <kbd>⌘ K</kbd>
       </form>
       <div class="top-actions">
-        <button class="button button-secondary" data-action="import">＋ <span data-i18n="shell.importMusic">Importar música</span></button>
-        <span class="avatar" aria-label="Modo invitado" data-i18n-aria="shell.guestMode" title="Modo invitado" data-i18n-title="shell.guestMode">G</span>
+        <button class="button button-secondary topbar-import" data-action="import">＋ <span data-i18n="shell.importMusic">Importar música</span></button>
+        <a class="avatar" href="#/settings" data-action="open-account" aria-label="Modo invitado" data-i18n-aria="shell.guestMode" title="Modo invitado" data-i18n-title="shell.guestMode">G</a>
       </div>
     </header>
 
