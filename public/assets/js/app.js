@@ -11,6 +11,12 @@ const themeService = new ThemeService(library);
 const player = new PlaybackManager();
 const router = new Router();
 const page = document.querySelector("#page-content");
+const nowPlayingScreen = document.querySelector("#now-playing-screen");
+const npsDrawer = document.querySelector("#nps-drawer");
+const npsDrawerTitle = document.querySelector("#nps-drawer-title");
+const npsDrawerContent = document.querySelector("#nps-drawer-content");
+let npsDrawerMode = null; // 'queue' | 'lyrics'
+
 const fileInput = document.querySelector("#audio-files");
 const toast = document.createElement("div");
 toast.className = "toast";
@@ -500,6 +506,169 @@ async function ensureYouTubeTrack(meta) {
 let youtubeAdapter = null;
 let youtubeStateHandler = null;
 
+function isNowPlayingOpen() {
+  return Boolean(nowPlayingScreen) && !nowPlayingScreen.hidden;
+}
+
+function currentTrack() {
+  return player.currentTrack ? (getSong(player.currentTrack.id) || player.currentTrack) : null;
+}
+
+function sourceLabelForTrack(track) {
+  if (!track) return t("player.yourLocalLibrary");
+  if (track.origin === "youtube" || track.youtubeId || track.format === "youtube") return "YouTube";
+  if (track.origin === "local") return "Música local";
+  return "Sakai-Sound";
+}
+
+function syncNowPlayingScreen() {
+  if (!nowPlayingScreen) return;
+  const track = currentTrack();
+  const title = track?.title || t("player.chooseSong");
+  const artist = track?.artist || t("player.yourLocalLibrary");
+  const album = track?.album && track.album !== t("common.noAlbum") ? track.album : "";
+  const art = document.querySelector("#nps-art");
+  const fav = nowPlayingScreen.querySelector(".nps-favorite");
+  document.querySelector("#nps-title").textContent = title;
+  document.querySelector("#nps-artist").textContent = artist;
+  document.querySelector("#nps-album").textContent = album;
+  document.querySelector("#nps-source").textContent = sourceLabelForTrack(track);
+  document.querySelector("#nps-context").textContent = "REPRODUCIENDO DESDE";
+  if (art) art.textContent = (title || "♫").slice(0, 1).toUpperCase();
+  if (fav) {
+    fav.textContent = track?.favorite ? "♥" : "♡";
+    fav.classList.toggle("is-on", Boolean(track?.favorite));
+    fav.setAttribute("aria-label", track?.favorite ? t("player.removeFavorites") : t("player.addFavorites"));
+  }
+  // sync footer favorite too
+  const footerFav = document.querySelector('.player .player-favorite');
+  if (footerFav) {
+    footerFav.textContent = track?.favorite ? "♥" : "♡";
+    footerFav.classList.toggle("is-on", Boolean(track?.favorite));
+    footerFav.setAttribute("aria-label", track?.favorite ? t("player.removeFavorites") : t("player.addFavorites"));
+  }
+  // sync play state
+  const playing = !player.paused;
+  nowPlayingScreen.querySelectorAll('[data-action="toggle-play"]').forEach(btn => {
+    btn.textContent = playing ? "Ⅱ" : "▶";
+    btn.setAttribute("aria-label", playing ? t("player.pause") : t("player.play"));
+  });
+  nowPlayingScreen.querySelectorAll('[data-action="shuffle"]').forEach(btn => btn.classList.toggle("is-on", Boolean(player.shuffle)));
+  nowPlayingScreen.querySelectorAll('[data-action="repeat"]').forEach(btn => {
+    btn.classList.toggle("is-on", player.repeat !== "off");
+    btn.setAttribute("aria-label", t(player.repeat === "off" ? "player.repeatOff" : player.repeat === "all" ? "player.repeatAll" : "player.repeatOne"));
+  });
+  syncNowPlayingProgress();
+  syncYouTubeSlot();
+}
+
+function syncNowPlayingProgress() {
+  if (!nowPlayingScreen) return;
+  const duration = player.duration || 0;
+  const current = player.currentTime || 0;
+  const seek = document.querySelector("#nps-seek");
+  const ct = document.querySelector("#nps-current-time");
+  const dur = document.querySelector("#nps-duration");
+  if (ct) ct.textContent = formatTime(current);
+  if (dur) dur.textContent = formatTime(duration);
+  if (seek && document.activeElement !== seek) seek.value = duration ? String(Math.round(current / duration * 1000)) : "0";
+}
+
+function syncYouTubeSlot() {
+  const slot = document.querySelector("#nps-youtube-slot");
+  const host = document.querySelector("#nps-youtube-host");
+  const floatingHost = document.querySelector("#youtube-player-host");
+  const modal = document.querySelector("#youtube-player-modal");
+  const track = currentTrack();
+  const isYT = Boolean(track && (track.origin === "youtube" || track.youtubeId || track.format === "youtube"));
+  if (!slot || !host || !floatingHost) return;
+  if (isNowPlayingOpen() && isYT) {
+    slot.hidden = false;
+    if (floatingHost.parentElement !== host) host.appendChild(floatingHost);
+    if (modal) modal.hidden = true; // avoid duplicate visual; host moved inside screen
+  } else {
+    slot.hidden = true;
+    // move host back to modal container if needed
+    const dialog = modal?.querySelector('.youtube-modal-dialog');
+    if (dialog && floatingHost.parentElement !== dialog) {
+      // keep note paragraph at end; insert host before note
+      const note = dialog.querySelector('p');
+      if (note) dialog.insertBefore(floatingHost, note);
+      else dialog.appendChild(floatingHost);
+    }
+    // modal visibility is controlled by youtube playback logic (show on play)
+    if (modal && isYT && youtubeEmbedPlayer) modal.hidden = false;
+    if (modal && !isYT) modal.hidden = true;
+  }
+}
+
+function openNowPlayingScreen() {
+  if (!nowPlayingScreen) return;
+  nowPlayingScreen.hidden = false;
+  document.body.style.overflow = "hidden";
+  syncNowPlayingScreen();
+  renderNpsDrawer();
+}
+
+function closeNowPlayingScreen() {
+  if (!nowPlayingScreen) return;
+  nowPlayingScreen.hidden = true;
+  document.body.style.overflow = "";
+  closeNpsDrawer();
+  syncYouTubeSlot();
+}
+
+function openNpsDrawer(mode) {
+  npsDrawerMode = mode;
+  if (!npsDrawer) return;
+  npsDrawer.hidden = false;
+  renderNpsDrawer();
+}
+
+function closeNpsDrawer() {
+  npsDrawerMode = null;
+  if (npsDrawer) npsDrawer.hidden = true;
+}
+
+function renderNpsDrawer() {
+  if (!npsDrawer || npsDrawer.hidden || !npsDrawerMode) return;
+  if (npsDrawerMode === "queue") {
+    npsDrawerTitle.textContent = t("context.yourQueue");
+    const items = player.queue.map((id, index) => ({ track: getSong(id), index })).filter(item => item.track);
+    npsDrawerContent.innerHTML = items.length ? items.map(({ track, index }) => `<div class="queue-item ${track.id === player.currentTrack?.id ? 'is-current' : ''}">
+      <div class="cover">${escapeHtml((track.title || '♫').slice(0, 1).toUpperCase())}</div>
+      <button class="queue-track-button" data-action="play-queue-index" data-index="${index}" aria-label="${escapeHtml(t("queue.playAria", { title: track.title }))}"><strong>${escapeHtml(track.title)}</strong><span>${escapeHtml(track.artist || '')}</span></button>
+      <span class="queue-item-tools"><button class="icon-button" data-action="move-queue" data-direction="-1" data-index="${index}" aria-label="${t("queue.moveUp")}">↑</button><button class="icon-button" data-action="move-queue" data-direction="1" data-index="${index}" aria-label="${t("queue.moveDown")}">↓</button><button class="icon-button" data-action="remove-queue" data-index="${index}" aria-label="${t("queue.remove")}">×</button></span>
+    </div>`).join("") : `<div class="nps-empty">${t("queue.empty")}</div>`;
+  } else if (npsDrawerMode === "lyrics") {
+    npsDrawerTitle.textContent = "Letras";
+    renderNpsLyrics();
+  }
+}
+
+async function renderNpsLyrics() {
+  const track = currentTrack();
+  if (!npsDrawerContent) return;
+  if (!track) { npsDrawerContent.innerHTML = `<div class="nps-empty">Reproduce una canción para ver letras.</div>`; return; }
+  npsDrawerContent.innerHTML = `<div class="nps-empty">Buscando letras…</div>`;
+  try {
+    const result = await library.api.searchLyrics([track.title, track.artist].filter(Boolean).join(" ").trim(), { limit: 5 });
+    const items = Array.isArray(result.items) ? result.items : [];
+    if (!items.length) { npsDrawerContent.innerHTML = `<div class="nps-empty">No se encontraron letras para esta canción.</div>`; return; }
+    const first = items[0];
+    const detail = await library.api.getLyrics(first.id);
+    const plain = String(detail.plainLyrics || "").trim();
+    const synced = String(detail.syncedLyrics || "").trim();
+    const text = plain || synced.replace(/\[[^\]]+\]/g, '').trim();
+    npsDrawerContent.innerHTML = text
+      ? `<div class="lyrics-body"><p class="lyrics-plain">${escapeHtml(text).replace(/\n/g,'<br>')}</p></div>`
+      : `<div class="nps-empty">La letra está disponible pero vacía.</div>`;
+  } catch (error) {
+    npsDrawerContent.innerHTML = `<div class="nps-empty">${escapeHtml(error?.message || 'No se pudo cargar la letra.')}</div>`;
+  }
+}
+
+
 /**
  * Expone la API de YouTube con la misma forma que el `<audio>` de la barra:
  * `paused`, `currentTime`, `duration`, `state`, `play`, `pause`, `seekTo` y
@@ -717,7 +886,14 @@ function closeYouTubePlayer() {
   youtubeStateHandler = null;
   player.setExternal(null);
   const host = document.querySelector("#youtube-player-host");
+  // Si el host fue movido a la pantalla de reproducción, devolverlo al modal.
+  const dialog = modal?.querySelector('.youtube-modal-dialog');
+  if (host && dialog && host.parentElement !== dialog) {
+    const note = dialog.querySelector('p');
+    if (note) dialog.insertBefore(host, note); else dialog.appendChild(host);
+  }
   if (host) host.innerHTML = '<div id="youtube-player-frame"></div>';
+  syncNowPlayingScreen();
 }
 
 function renderPlaylists() {
@@ -787,6 +963,7 @@ function renderPage(route = router.route) {
   if (route === "/settings") applyCurrentPlaybackPreferences();
   const exploreInput = document.querySelector("#explore-filter");
   if (exploreInput) exploreInput.focus({ preventScroll: true });
+  syncNowPlayingScreen();
 }
 
 /**
@@ -912,8 +1089,11 @@ function applyCurrentPlaybackPreferences() {
   player.setVolume(themeService.get("playback.volume", 0.8));
   const shuffleButton = document.querySelector('[data-action="shuffle"]');
   if (shuffleButton) shuffleButton.classList.toggle("is-on", player.shuffle);
+  const volumeValue = String(themeService.get("playback.volume", 0.8));
   const volumeInput = document.querySelector("#volume");
-  if (volumeInput) volumeInput.value = String(themeService.get("playback.volume", 0.8));
+  if (volumeInput) volumeInput.value = volumeValue;
+  const npsVolume = document.querySelector("#nps-volume");
+  if (npsVolume) npsVolume.value = volumeValue;
 }
 
 async function refreshData() {
@@ -1273,23 +1453,25 @@ async function startHistorySafe(track, listened) {
 }
 
 function renderQueue() {
-  if (contextPanelMode !== "queue") return;
-  document.querySelector("#context-panel-eyebrow").textContent = t("context.eyebrow");
-  document.querySelector("#context-panel-title").textContent = t("context.yourQueue");
-  document.querySelector("#context-panel").setAttribute("aria-label", t("context.panelAria"));
-  const content = document.querySelector("#context-content");
-  const items = player.queue.map((id, index) => ({ track: getSong(id), index })).filter(item => item.track);
-  if (!items.length) {
-    content.innerHTML = `<div class="queue-empty">${t("queue.empty")}</div>`;
-    return;
+  if (contextPanelMode === "queue") {
+    document.querySelector("#context-panel-eyebrow").textContent = t("context.eyebrow");
+    document.querySelector("#context-panel-title").textContent = t("context.yourQueue");
+    document.querySelector("#context-panel").setAttribute("aria-label", t("context.panelAria"));
+    const content = document.querySelector("#context-content");
+    const items = player.queue.map((id, index) => ({ track: getSong(id), index })).filter(item => item.track);
+    if (!items.length) {
+      content.innerHTML = `<div class="queue-empty">${t("queue.empty")}</div>`;
+    } else {
+      content.innerHTML = items.map(({ track, index }) => `<div class="queue-item">
+        <div class="cover">${escapeHtml(track.title.slice(0, 1).toUpperCase())}</div>
+        <button class="queue-track-button" data-action="play-queue-index" data-index="${index}" aria-label="${escapeHtml(t("queue.playAria", { title: track.title }))}"><strong>${escapeHtml(track.title)}</strong><span>${escapeHtml(track.artist)}</span></button>
+        <span class="queue-item-tools"><button class="icon-button" data-action="move-queue" data-direction="-1" data-index="${index}" aria-label="${t("queue.moveUp")}">↑</button><button class="icon-button" data-action="move-queue" data-direction="1" data-index="${index}" aria-label="${t("queue.moveDown")}">↓</button>
+        <button class="icon-button" data-action="remove-queue" data-index="${index}" aria-label="${t("queue.remove")}">×</button>
+        </span>
+      </div>`).join("");
+    }
   }
-  content.innerHTML = items.map(({ track, index }) => `<div class="queue-item">
-    <div class="cover">${escapeHtml(track.title.slice(0, 1).toUpperCase())}</div>
-    <button class="queue-track-button" data-action="play-queue-index" data-index="${index}" aria-label="${escapeHtml(t("queue.playAria", { title: track.title }))}"><strong>${escapeHtml(track.title)}</strong><span>${escapeHtml(track.artist)}</span></button>
-    <span class="queue-item-tools"><button class="icon-button" data-action="move-queue" data-direction="-1" data-index="${index}" aria-label="${t("queue.moveUp")}">↑</button><button class="icon-button" data-action="move-queue" data-direction="1" data-index="${index}" aria-label="${t("queue.moveDown")}">↓</button>
-    <button class="icon-button" data-action="remove-queue" data-index="${index}" aria-label="${t("queue.remove")}">×</button>
-    </span>
-  </div>`).join("");
+  renderNpsDrawer();
 }
 
 function showError(error) {
@@ -1458,15 +1640,29 @@ async function handleAction(action, target) {
     notify(t(player.repeat === "off" ? "notify.repeatOff" : player.repeat === "all" ? "notify.repeatAll" : "notify.repeatOne"));
   } else if (action === "toggle-current-favorite" && player.currentTrack) await toggleFavorite(getSong(player.currentTrack.id));
   else if (action === "open-queue") {
-    contextPanelMode = "queue";
-    renderQueue();
-    document.querySelector("#context-panel").classList.add("is-open");
+    if (isNowPlayingOpen()) {
+      openNpsDrawer("queue");
+    } else {
+      contextPanelMode = "queue";
+      renderQueue();
+      document.querySelector("#context-panel").classList.add("is-open");
+    }
   } else if (action === "close-panel") {
     contextPanelMode = "queue";
     document.querySelector("#context-panel").classList.remove("is-open");
   }
   else if (action === "open-lyrics") {
-    await openLyricsShortcut();
+    if (isNowPlayingOpen()) {
+      openNpsDrawer("lyrics");
+    } else {
+      await openLyricsShortcut();
+    }
+  } else if (action === "close-now-playing") {
+    closeNowPlayingScreen();
+  } else if (action === "close-nps-drawer") {
+    closeNpsDrawer();
+  } else if (action === "open-now-playing-menu") {
+    if (npsDrawerMode === "queue") closeNpsDrawer(); else openNpsDrawer("queue");
   } else if (action === "remove-queue") {
     player.removeFromQueue(Number(target.dataset.index));
     renderQueue();
@@ -1480,6 +1676,11 @@ async function handleAction(action, target) {
 }
 
 document.addEventListener("click", event => {
+  const nowPlayingTrigger = event.target.closest(".player .now-playing .player-art, .player .now-playing .now-copy");
+  if (nowPlayingTrigger && !event.target.closest('[data-action]')) {
+    openNowPlayingScreen();
+    return;
+  }
   const youtubeButton = event.target.closest("[data-play-youtube]");
   if (youtubeButton) { playYouTubeVideo(youtubeButton.dataset.playYoutube); return; }
   const lyricsButton = event.target.closest("[data-show-lyrics]");
@@ -1616,8 +1817,13 @@ document.addEventListener("input", event => {
     const result = sortedSongs().filter(song => `${song.title} ${song.artist} ${song.album}`.toLocaleLowerCase().includes(query));
     document.querySelector("#library-results").innerHTML = result.length ? songList(result, { showDelete: true }) : emptyState(t("empty.noResultsTitle"), t("empty.noResultsText"));
   }
-  if (event.target.id === "volume") player.setVolume(event.target.value);
-  if (event.target.id === "seek") {
+  if (event.target.id === "volume" || event.target.id === "nps-volume") {
+    player.setVolume(event.target.value);
+    const otherId = event.target.id === "volume" ? "nps-volume" : "volume";
+    const other = document.getElementById(otherId);
+    if (other && other.value !== event.target.value) other.value = event.target.value;
+  }
+  if (event.target.id === "seek" || event.target.id === "nps-seek") {
     player.seek(Number(event.target.value) / 1000);
   }
 });
@@ -1665,6 +1871,7 @@ document.addEventListener("change", event => {
 router.addEventListener("change", event => {
   selectedPlaylistId = event.detail === "/playlists" ? selectedPlaylistId : "";
   selectedAlbum = event.detail === "/albums" ? selectedAlbum : "";
+  closeNowPlayingScreen();
   renderPage(event.detail);
   document.querySelector("#main-content").scrollTop = 0;
 });
@@ -1684,11 +1891,13 @@ player.addEventListener("track", event => {
   document.querySelector("#player-art").textContent = (track.title || "♫").slice(0, 1).toUpperCase();
   document.querySelector(".play-button").textContent = "Ⅱ";
   document.querySelector(".play-button").setAttribute("aria-label", t("player.pause"));
+  syncNowPlayingScreen();
 });
 player.addEventListener("state", () => {
   const playing = !player.paused;
   document.querySelector(".play-button").textContent = playing ? "Ⅱ" : "▶";
   document.querySelector(".play-button").setAttribute("aria-label", playing ? t("player.pause") : t("player.play"));
+  syncNowPlayingScreen();
 });
 player.addEventListener("time", () => {
   const duration = player.duration || 0;
@@ -1701,6 +1910,7 @@ player.addEventListener("time", () => {
     const fraction = duration ? current / duration : 0;
     card.querySelectorAll(".waveform i").forEach(bar => bar.classList.toggle("played", Number(bar.dataset.seek) <= fraction));
   });
+  syncNowPlayingProgress();
 });
 // YouTube solo reporta la duración cuando el iframe la conoce: la primera vez
 // que se reproduce un vídeo se completa en la biblioteca (y así queda guardada).
@@ -1720,6 +1930,7 @@ player.addEventListener("time", () => {
 
 player.addEventListener("queue", () => {
   renderQueue();
+  renderNpsDrawer();
   savePlaybackState(true);
 });
 // Persistencia de la secuencia para sobrevivir a recargas de página.
