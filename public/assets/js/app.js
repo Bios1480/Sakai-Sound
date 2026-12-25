@@ -16,6 +16,7 @@ const npsDrawer = document.querySelector("#nps-drawer");
 const npsDrawerTitle = document.querySelector("#nps-drawer-title");
 const npsDrawerContent = document.querySelector("#nps-drawer-content");
 let npsDrawerMode = null; // 'queue' | 'lyrics'
+let npsArtTrackId = null;
 
 const fileInput = document.querySelector("#audio-files");
 const toast = document.createElement("div");
@@ -545,20 +546,204 @@ function sourceLabelForTrack(track) {
   return "Sakai-Sound";
 }
 
+const coverObjectUrls = new Map(); // trackId -> objectURL (embedded art)
+
+function youtubeCoverUrl(track) {
+  const id = track?.youtubeId ? String(track.youtubeId) : "";
+  if (!id) return "";
+  return `https://i.ytimg.com/vi/${encodeURIComponent(id)}/hqdefault.jpg`;
+}
+
+function trackCoverFallbackLabel(track) {
+  return ((track?.title || "♫").slice(0, 1).toUpperCase()) || "♫";
+}
+
+function trackCoverUrlSync(track) {
+  if (!track) return "";
+  if (typeof track.coverUrl === "string" && track.coverUrl) return track.coverUrl;
+  if (track.youtubeId) return youtubeCoverUrl(track);
+  if (coverObjectUrls.has(track.id)) return coverObjectUrls.get(track.id);
+  return "";
+}
+
+function parseId3v2Picture(buffer) {
+  const bytes = new Uint8Array(buffer);
+  if (bytes.length < 10) return null;
+  if (String.fromCharCode(bytes[0], bytes[1], bytes[2]) !== "ID3") return null;
+  const ver = bytes[3];
+  const size = ((bytes[6] & 0x7f) << 21) | ((bytes[7] & 0x7f) << 14) | ((bytes[8] & 0x7f) << 7) | (bytes[9] & 0x7f);
+  let offset = 10;
+  const end = Math.min(bytes.length, 10 + size);
+  const frameIdLen = ver === 2 ? 3 : 4;
+  const frameSizeLen = ver === 2 ? 3 : 4;
+  while (offset + frameIdLen + frameSizeLen <= end) {
+    let id = "";
+    for (let i = 0; i < frameIdLen; i++) id += String.fromCharCode(bytes[offset + i]);
+    offset += frameIdLen;
+    if (!id.replace(/\0/g, "").trim()) break;
+    let frameSize = 0;
+    if (ver === 4) {
+      frameSize = ((bytes[offset] & 0x7f) << 21) | ((bytes[offset + 1] & 0x7f) << 14) | ((bytes[offset + 2] & 0x7f) << 7) | (bytes[offset + 3] & 0x7f);
+    } else if (ver === 3) {
+      frameSize = ((bytes[offset] << 24) >>> 0) + (bytes[offset + 1] << 16) + (bytes[offset + 2] << 8) + bytes[offset + 3];
+    } else {
+      frameSize = (bytes[offset] << 16) | (bytes[offset + 1] << 8) | bytes[offset + 2];
+    }
+    offset += frameSizeLen;
+    if (ver === 3 || ver === 4) { offset += 2; } // flags
+    if (frameSize <= 0 || offset + frameSize > end) break;
+    const isPic = (ver === 2 && id === "PIC") || (ver !== 2 && id === "APIC");
+    if (isPic) {
+      const d = bytes.slice(offset, offset + frameSize);
+      let p = 0;
+      const encoding = d[p++] ?? 0;
+      let mime = "";
+      if (ver === 2) {
+        const img = String.fromCharCode(d[p] || 0, d[p + 1] || 0, d[p + 2] || 0).toLowerCase();
+        p += 3;
+        mime = img === "png" ? "image/png" : "image/jpeg";
+      } else {
+        while (p < d.length && d[p] !== 0) { mime += String.fromCharCode(d[p++]); }
+        p++;
+      }
+      mime = mime || "image/jpeg";
+      p++; // picture type
+      if (encoding === 0 || encoding === 3) { while (p < d.length && d[p] !== 0) p++; p++; }
+      else { while (p + 1 < d.length && !(d[p] === 0 && d[p + 1] === 0)) p += 2; p += 2; }
+      if (p < d.length) {
+        const pic = d.slice(p);
+        if (pic.length > 16) return new Blob([pic], { type: mime });
+      }
+    }
+    offset += frameSize;
+  }
+  return null;
+}
+
+function parseMp4Cover(buffer) {
+  const bytes = new Uint8Array(buffer);
+  const view = new DataView(buffer);
+  const len = bytes.length;
+  function readAtom(off) {
+    if (off + 8 > len) return null;
+    let size = view.getUint32(off);
+    const type = String.fromCharCode(bytes[off+4], bytes[off+5], bytes[off+6], bytes[off+7]);
+    let header = 8;
+    if (size === 1) { if (off + 16 > len) return null; size = Number(view.getBigUint64(off + 8)); header = 16; }
+    if (size === 0) size = len - off;
+    if (size < header || off + size > len + 1) return null;
+    return { type, size, header, start: off, end: off + size };
+  }
+  function findChildren(start, end) {
+    const out = [];
+    let off = start;
+    while (off + 8 <= end) {
+      const a = readAtom(off);
+      if (!a || a.size < 8) break;
+      out.push(a);
+      off = a.end;
+    }
+    return out;
+  }
+  const top = findChildren(0, len);
+  const moov = top.find(a => a.type === "moov");
+  if (!moov) return null;
+  const udta = (findChildren(moov.start + moov.header, moov.end)).find(a => a.type === "udta");
+  if (!udta) return null;
+  const meta = (findChildren(udta.start + udta.header, udta.end)).find(a => a.type === "meta");
+  if (!meta) return null;
+  const metaChildren = findChildren(meta.start + meta.header + 4, meta.end);
+  const ilst = metaChildren.find(a => a.type === "ilst");
+  if (!ilst) return null;
+  const covr = (findChildren(ilst.start + ilst.header, ilst.end)).find(a => a.type === "covr");
+  if (!covr) return null;
+  const dataAtom = (findChildren(covr.start + covr.header, covr.end)).find(a => a.type === "data");
+  if (!dataAtom) return null;
+  const payloadStart = dataAtom.start + dataAtom.header + 8;
+  if (payloadStart >= dataAtom.end) return null;
+  const flags = view.getUint32(dataAtom.start + dataAtom.header);
+  const typeFlag = flags & 0x00ffffff;
+  const mime = typeFlag === 13 ? "image/jpeg" : typeFlag === 14 ? "image/png" : "image/jpeg";
+  const payload = bytes.slice(payloadStart, dataAtom.end);
+  if (payload.length < 16) return null;
+  return new Blob([payload], { type: mime });
+}
+
+async function extractEmbeddedCover(track) {
+  if (!track || track.youtubeId) return "";
+  if (coverObjectUrls.has(track.id)) return coverObjectUrls.get(track.id);
+  const blob = track.audio instanceof Blob ? track.audio : null;
+  if (!blob) return "";
+  try {
+    const buffer = await blob.arrayBuffer();
+    let pic = parseId3v2Picture(buffer);
+    if (!pic) pic = parseMp4Cover(buffer);
+    if (!pic) return "";
+    const url = URL.createObjectURL(pic);
+    coverObjectUrls.set(track.id, url);
+    return url;
+  } catch {
+    return "";
+  }
+}
+
+async function resolveTrackCoverUrl(track) {
+  const sync = trackCoverUrlSync(track);
+  if (sync) return sync;
+  return extractEmbeddedCover(track);
+}
+
+function applyNpsArtwork(track, url) {
+  const art = document.querySelector("#nps-art");
+  if (!art) return;
+  const label = trackCoverFallbackLabel(track);
+  if (!url) {
+    art.innerHTML = `<span class="nps-art-fallback" aria-hidden="true">${escapeHtml(label)}</span>`;
+    art.classList.remove("has-image");
+    return;
+  }
+  const img = new Image();
+  img.alt = "";
+  img.decoding = "async";
+  img.className = "nps-art-image";
+  img.onload = () => {
+    const current = currentTrack();
+    if ((current?.id || null) !== (track?.id || null)) return;
+    art.innerHTML = "";
+    art.appendChild(img);
+    art.classList.add("has-image");
+  };
+  img.onerror = () => {
+    const current = currentTrack();
+    if ((current?.id || null) !== (track?.id || null)) return;
+    art.innerHTML = `<span class="nps-art-fallback" aria-hidden="true">${escapeHtml(label)}</span>`;
+    art.classList.remove("has-image");
+  };
+  img.src = url;
+}
+
 function syncNowPlayingScreen() {
   if (!nowPlayingScreen) return;
   const track = currentTrack();
-  const title = track?.title || t("player.chooseSong");
-  const artist = track?.artist || t("player.yourLocalLibrary");
+  const title = track?.title || "Elige una canción";
+  const artist = track?.artist || "Tu biblioteca local";
   const album = track?.album && track.album !== t("common.noAlbum") ? track.album : "";
   const art = document.querySelector("#nps-art");
   const fav = nowPlayingScreen.querySelector(".nps-favorite");
   document.querySelector("#nps-title").textContent = title;
   document.querySelector("#nps-artist").textContent = artist;
-  document.querySelector("#nps-album").textContent = album;
+  const albumEl = document.querySelector("#nps-album");
+  albumEl.textContent = album;
+  albumEl.hidden = !album;
   document.querySelector("#nps-source").textContent = sourceLabelForTrack(track);
-  document.querySelector("#nps-context").textContent = "REPRODUCIENDO DESDE";
-  if (art) art.textContent = (title || "♫").slice(0, 1).toUpperCase();
+  document.querySelector("#nps-context").textContent = track ? "REPRODUCIENDO DESDE" : "SAKAI SOUND";
+  const trackId = track?.id || null;
+  const artChanged = trackId !== npsArtTrackId;
+  if (art && artChanged) {
+    npsArtTrackId = trackId;
+    art.innerHTML = `<span class="nps-art-fallback" aria-hidden="true">${escapeHtml(trackCoverFallbackLabel(track))}</span>`;
+    art.classList.remove("has-image");
+  }
   if (fav) {
     fav.textContent = track?.favorite ? "♥" : "♡";
     fav.classList.toggle("is-on", Boolean(track?.favorite));
@@ -584,6 +769,13 @@ function syncNowPlayingScreen() {
   });
   syncNowPlayingProgress();
   syncYouTubeSlot();
+  if (track && artChanged) {
+    resolveTrackCoverUrl(track).then((url) => {
+      const current = currentTrack();
+      if ((current?.id || null) !== trackId) return;
+      applyNpsArtwork(current, url);
+    }).catch(() => {});
+  }
 }
 
 function syncNowPlayingProgress() {
