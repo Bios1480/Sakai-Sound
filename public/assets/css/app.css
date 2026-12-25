@@ -217,11 +217,12 @@ body[data-density="compact"] .track-card { --card-padding: 9px; --card-gap: 7px;
     left: 10px;
     right: 10px;
     bottom: calc(56px + env(safe-area-inset-bottom, 0px) + 8px);
-    height: 80px;
+    height: auto;
+    min-height: 0;
     display: flex;
     align-items: center;
     gap: 10px;
-    padding: 10px 12px;
+    padding: 4px 12px;
     border: 1px solid color-mix(in srgb, var(--border) 70%, #2a5f9a 30%);
     border-radius: 18px;
     background: color-mix(in srgb, var(--surface) 72%, #163a63 28%);
@@ -347,9 +348,10 @@ body[data-density="compact"] .track-card { --card-padding: 9px; --card-gap: 7px;
   .app-shell:not([data-player-style="immersive"]) .player {
     left: 8px;
     right: 8px;
-    height: 76px;
+    height: auto;
+    min-height: 0;
     gap: 8px;
-    padding: 8px 10px;
+    padding: 4px 10px;
     border-radius: 16px;
   }
   .app-shell:not([data-player-style="immersive"]) .now-playing { gap: 8px; }
