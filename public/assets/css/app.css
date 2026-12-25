@@ -209,35 +209,41 @@ body[data-density="compact"] .track-card { --card-padding: 9px; --card-gap: 7px;
   .track-actions .round-play { width: 31px; height: 31px; }
   .context-panel { inset: auto 0 calc(var(--player-height) + 56px + env(safe-area-inset-bottom, 0px)); width: 100%; max-height: 65vh; border: 1px solid var(--border); border-radius: 16px 16px 0 0; transform: translateY(110%); }
   .context-panel.is-open { transform: translateY(0); }
-  /* Mini reproductor móvil: layout estable, sin solapamientos */
+  /* Mantener reserva de espacio estable en móvil aunque el estilo compacto/expandido cambie la variable */
+  .app-shell[data-player-style="compact"],
+  .app-shell[data-player-style="expanded"] { --player-height: 96px; }
+  /* Mini reproductor móvil: tarjeta compacta horizontal (solo móvil) */
   .app-shell:not([data-player-style="immersive"]) .player {
-    bottom: calc(56px + env(safe-area-inset-bottom, 0px));
-    height: var(--player-height);
-    display: grid;
-    grid-template-columns: minmax(0, 1fr) auto;
-    grid-template-rows: minmax(0, 1fr) auto;
-    align-items: center;
-    gap: 4px 10px;
-    padding: 8px 12px calc(6px + env(safe-area-inset-bottom, 0px));
-    border-top: 1px solid var(--border);
-    box-shadow: 0 -8px 24px rgb(0 0 0 / 28%);
-    overflow: hidden;
-  }
-  .app-shell:not([data-player-style="immersive"]) .now-playing {
-    grid-column: 1;
-    grid-row: 1;
-    min-width: 0;
+    left: 10px;
+    right: 10px;
+    bottom: calc(56px + env(safe-area-inset-bottom, 0px) + 8px);
+    height: 78px;
     display: flex;
     align-items: center;
     gap: 10px;
+    padding: 8px 10px;
+    border: 1px solid var(--border);
+    border-radius: 18px;
+    background: color-mix(in srgb, var(--surface-raised) 94%, var(--accent) 6%);
+    box-shadow: 0 10px 28px rgb(0 0 0 / 24%);
+    overflow: visible;
+  }
+  .app-shell:not([data-player-style="immersive"]) .now-playing {
+    min-width: 0;
+    flex: 1 1 auto;
+    display: flex;
+    align-items: center;
+    gap: 12px;
     overflow: hidden;
+    cursor: pointer;
   }
   .app-shell:not([data-player-style="immersive"]) .player-art {
-    width: 42px;
-    height: 42px;
-    flex: 0 0 42px;
-    border-radius: 6px;
+    width: 60px;
+    height: 60px;
+    flex: 0 0 60px;
+    border-radius: 12px;
     overflow: hidden;
+    box-shadow: 0 4px 12px rgb(0 0 0 / 18%);
   }
   .app-shell:not([data-player-style="immersive"]) .now-copy {
     min-width: 0;
@@ -251,42 +257,49 @@ body[data-density="compact"] .track-card { --card-padding: 9px; --card-gap: 7px;
     text-overflow: ellipsis;
     white-space: nowrap;
   }
-  .app-shell:not([data-player-style="immersive"]) .player-favorite { flex: 0 0 28px; min-width: 28px; }
-  .app-shell:not([data-player-style="immersive"]) .transport { display: contents; }
+  .app-shell:not([data-player-style="immersive"]) .now-copy strong {
+    font-size: 13px;
+    line-height: 1.25;
+    color: var(--text);
+  }
+  .app-shell:not([data-player-style="immersive"]) .now-copy span {
+    margin-top: 3px;
+    font-size: 11px;
+    color: var(--text-secondary);
+  }
+  /* Mini: solo controles esenciales (prev/play/next). El resto vive en pantalla completa. */
+  .app-shell:not([data-player-style="immersive"]) .player-favorite,
+  .app-shell:not([data-player-style="immersive"]) .progress-row,
+  .app-shell:not([data-player-style="immersive"]) .player-tools,
+  .app-shell:not([data-player-style="immersive"]) .transport-buttons .optional-control {
+    display: none !important;
+  }
+  .app-shell:not([data-player-style="immersive"]) .transport {
+    flex: 0 0 auto;
+    width: auto;
+    min-width: 0;
+    justify-self: auto;
+  }
   .app-shell:not([data-player-style="immersive"]) .transport-buttons {
-    grid-column: 2;
-    grid-row: 1;
     display: flex;
     align-items: center;
     justify-content: flex-end;
-    gap: 2px;
+    gap: 6px;
     min-width: 0;
   }
-  .app-shell:not([data-player-style="immersive"]) .transport-buttons .icon-button { min-width: 30px; min-height: 30px; font-size: 14px; }
-  .app-shell:not([data-player-style="immersive"]) .play-button { width: 36px; height: 36px; flex: 0 0 36px; font-size: 13px; }
-  .app-shell:not([data-player-style="immersive"]) .progress-row {
-    grid-column: 1;
-    grid-row: 2;
-    display: flex;
-    align-items: center;
-    gap: 8px;
-    margin: 0;
-    min-width: 0;
-    width: 100%;
+  .app-shell:not([data-player-style="immersive"]) .transport-buttons .icon-button {
+    min-width: 38px;
+    min-height: 38px;
+    font-size: 18px;
+    color: var(--text);
   }
-  .app-shell:not([data-player-style="immersive"]) .progress-row time { font-size: 9px; flex: 0 0 auto; }
-  .app-shell:not([data-player-style="immersive"]) #seek { width: 100%; height: 3px; min-width: 0; }
-  .app-shell:not([data-player-style="immersive"]) .player-tools {
-    grid-column: 2;
-    grid-row: 2;
-    display: flex;
-    align-items: center;
-    justify-content: flex-end;
-    gap: 4px;
-    min-width: 0;
+  .app-shell:not([data-player-style="immersive"]) .play-button {
+    width: 52px;
+    height: 52px;
+    flex: 0 0 52px;
+    font-size: 18px;
+    box-shadow: 0 6px 16px rgb(0 0 0 / 18%);
   }
-  .app-shell:not([data-player-style="immersive"]) .player-tools .icon-button { min-width: 28px; min-height: 28px; font-size: 14px; }
-  .app-shell:not([data-player-style="immersive"]) .player-tools #volume { width: 56px; }
 
   .mobile-nav { position: fixed; z-index: 28; inset: auto 0 0; height: 56px; box-sizing: content-box; padding: 0 8px env(safe-area-inset-bottom, 0px); display: flex; justify-content: space-around; align-items: center; border-top: 1px solid var(--border); background: var(--background); }
   .mobile-nav a { flex: 1; min-width: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; color: var(--text-secondary); font-size: 19px; border-radius: 0; }
@@ -305,6 +318,33 @@ body[data-density="compact"] .track-card { --card-padding: 9px; --card-gap: 7px;
   .section-heading h2, .context-heading h2 { font-size: 17px; }
   .empty-state { min-height: 160px; padding: 20px 16px; }
   .toast { bottom: calc(var(--player-height) + 56px + env(safe-area-inset-bottom, 0px) + 12px); }
+}
+@media (max-width: 390px) {
+  .app-shell:not([data-player-style="immersive"]) .player {
+    left: 8px;
+    right: 8px;
+    height: 72px;
+    gap: 8px;
+    padding: 7px 8px;
+  }
+  .app-shell:not([data-player-style="immersive"]) .player-art {
+    width: 56px;
+    height: 56px;
+    flex-basis: 56px;
+    border-radius: 10px;
+  }
+  .app-shell:not([data-player-style="immersive"]) .transport-buttons { gap: 2px; }
+  .app-shell:not([data-player-style="immersive"]) .transport-buttons .icon-button {
+    min-width: 34px;
+    min-height: 34px;
+    font-size: 16px;
+  }
+  .app-shell:not([data-player-style="immersive"]) .play-button {
+    width: 46px;
+    height: 46px;
+    flex-basis: 46px;
+    font-size: 16px;
+  }
 }
 
 /* Personalización visual por tema */
