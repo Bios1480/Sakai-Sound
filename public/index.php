@@ -12,8 +12,8 @@ header('Content-Type: text/html; charset=utf-8');
   <meta name="description" content="Sakai-Sound: tu música, organizada y reproducida desde este dispositivo.">
   <title>Sakai-Sound</title>
   <link rel="stylesheet" href="assets/css/tokens.css?v=8">
-  <link rel="stylesheet" href="assets/css/app.css?v=26">
-  <script type="module" src="assets/js/app.js?v=33"></script>
+  <link rel="stylesheet" href="assets/css/app.css?v=27">
+  <script type="module" src="assets/js/app.js?v=34"></script>
 </head>
 <body>
   <div class="app-shell" id="app">
@@ -108,18 +108,35 @@ header('Content-Type: text/html; charset=utf-8');
         </div>
 
         <header class="nps-header">
-          <button class="icon-button nps-header-btn" data-action="close-now-playing" aria-label="Volver" title="Volver">﹀</button>
+          <button class="icon-button nps-header-btn" data-action="close-now-playing" aria-label="Volver" title="Volver">
+            <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M6 9l6 6 6-6" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>
+          </button>
           <div class="nps-header-copy">
             <span class="eyebrow" id="nps-context">REPRODUCIENDO DESDE</span>
             <strong id="nps-source">Tu biblioteca</strong>
           </div>
-          <button class="icon-button nps-header-btn" data-action="open-now-playing-menu" aria-label="Opciones" title="Opciones">⋯</button>
+          <button class="icon-button nps-header-btn" data-action="open-now-playing-menu" aria-label="Opciones" title="Opciones">
+            <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><circle cx="5" cy="12" r="1.7" fill="currentColor"/><circle cx="12" cy="12" r="1.7" fill="currentColor"/><circle cx="19" cy="12" r="1.7" fill="currentColor"/></svg>
+          </button>
         </header>
 
         <div class="nps-body">
           <div class="nps-stage">
             <div class="nps-art-wrap">
-              <div class="nps-art" id="nps-art"><span class="nps-art-fallback" aria-hidden="true">♫</span></div>
+              <div class="nps-art" id="nps-art">
+                <div class="nps-art-fallback" aria-hidden="true">
+                  <div class="nps-art-fallback-visual">
+                    <span class="nps-af-orb nps-af-orb-a"></span>
+                    <span class="nps-af-orb nps-af-orb-b"></span>
+                    <svg class="nps-af-wave" viewBox="0 0 120 120" focusable="false" aria-hidden="true">
+                      <path d="M18 68c10-18 18-18 28 0s18 18 28 0 18-18 28 0" fill="none" stroke="currentColor" stroke-width="3.2" stroke-linecap="round"/>
+                      <path d="M24 50c8-12 14-12 22 0s14 12 22 0 14-12 22 0" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" opacity=".7"/>
+                      <circle cx="60" cy="60" r="28" fill="none" stroke="currentColor" stroke-width="1.5" opacity=".35"/>
+                    </svg>
+                    <span class="nps-af-note">♫</span>
+                  </div>
+                </div>
+              </div>
             </div>
           </div>
 
@@ -130,7 +147,9 @@ header('Content-Type: text/html; charset=utf-8');
                 <span id="nps-artist">Tu biblioteca local</span>
                 <span id="nps-album" class="nps-album"></span>
               </div>
-              <button class="icon-button nps-favorite" data-action="toggle-current-favorite" aria-label="Añadir a favoritos">♡</button>
+              <button class="icon-button nps-favorite nps-icon-btn" data-action="toggle-current-favorite" aria-label="Añadir a favoritos" title="Favorito">
+                <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M12 21s-7.5-4.35-10.2-8.7C.33 9.96 1.02 7.2 2.88 5.34A5.4 5.4 0 0 1 12 6.24a5.4 5.4 0 0 1 9.12-.9c1.86 1.86 2.55 4.62 1.08 6.96C19.5 16.65 12 21 12 21Z" fill="none" stroke="currentColor" stroke-width="1.8"/></svg>
+              </button>
             </div>
 
             <div class="nps-progress">
@@ -142,23 +161,42 @@ header('Content-Type: text/html; charset=utf-8');
             </div>
 
             <div class="nps-controls">
-              <button class="icon-button nps-transport-btn optional-control" data-action="shuffle" aria-label="Aleatorio" title="Aleatorio">⤨</button>
-              <button class="icon-button nps-transport-btn" data-action="previous" aria-label="Anterior" title="Anterior">|◀</button>
-              <button class="play-button nps-play" data-action="toggle-play" aria-label="Reproducir">▶</button>
-              <button class="icon-button nps-transport-btn" data-action="next" aria-label="Siguiente" title="Siguiente">▶|</button>
-              <button class="icon-button nps-transport-btn optional-control" data-action="repeat" aria-label="Repetir" title="Repetir">↻</button>
+              <button class="icon-button nps-transport-btn nps-icon-btn optional-control" data-action="shuffle" aria-label="Aleatorio" title="Aleatorio">
+                <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M16 3h5v5M4 20l16-16M4 4l7 7M13 13l3 3M16 21h5v-5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>
+              </button>
+              <button class="icon-button nps-transport-btn nps-icon-btn" data-action="previous" aria-label="Anterior" title="Anterior">
+                <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M6 5v14M19 6l-9 6 9 6z" fill="currentColor"/></svg>
+              </button>
+              <button class="play-button nps-play" data-action="toggle-play" aria-label="Reproducir">
+                <svg class="nps-play-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M8 5.5v13l11-6.5L8 5.5z" fill="currentColor"/></svg>
+              </button>
+              <button class="icon-button nps-transport-btn nps-icon-btn" data-action="next" aria-label="Siguiente" title="Siguiente">
+                <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M18 5v14M5 6l9 6-9 6z" fill="currentColor"/></svg>
+              </button>
+              <button class="icon-button nps-transport-btn nps-icon-btn optional-control" data-action="repeat" aria-label="Repetir" title="Repetir">
+                <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M17 2l4 4-4 4M3 11V9a4 4 0 0 1 4-4h14M7 22l-4-4 4-4M21 13v2a4 4 0 0 1-4 4H3" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>
+              </button>
             </div>
 
             <div class="nps-secondary">
               <div class="nps-secondary-group">
-                <button class="icon-button" data-action="add-current-to-playlist" aria-label="Agregar a playlist" title="Agregar a playlist">＋</button>
-                <button class="icon-button lyrics-shortcut" data-action="open-lyrics" aria-label="Letras" title="Letras">Aa</button>
-                <button class="icon-button" data-action="open-queue" aria-label="Abrir cola" title="Cola">☷</button>
+                <button class="icon-button nps-icon-btn" data-action="add-current-to-playlist" aria-label="Agregar a playlist" title="Agregar a playlist">
+                  <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M12 5v14M5 12h14" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>
+                </button>
+                <button class="icon-button nps-icon-btn lyrics-shortcut" data-action="open-lyrics" aria-label="Letras" title="Letras">
+                  <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M7 7h6M7 11h4M6 3h9l3 3v12a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2Z" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg>
+                </button>
+                <button class="icon-button nps-icon-btn" data-action="open-queue" aria-label="Abrir cola" title="Cola">
+                  <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>
+                </button>
               </div>
-              <label class="nps-volume" aria-label="Volumen">
-                <span aria-hidden="true">🔈</span>
+              <div class="nps-volume-wrap">
+                <button class="icon-button nps-icon-btn nps-volume-btn" id="nps-volume-btn" data-action="toggle-mute" aria-label="Silenciar" title="Volumen">
+                  <svg class="nps-vol-icon nps-vol-on" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M4 9v6h3l4 4V5L7 9H4Z" fill="currentColor"/><path d="M15 9a4 4 0 0 1 0 6M18.5 6.5a7 7 0 0 1 0 11" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/></svg>
+                  <svg class="nps-vol-icon nps-vol-muted" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M4 9v6h3l4 4V5L7 9H4Z" fill="currentColor"/><path d="M16 9l5 5M21 9l-5 5" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/></svg>
+                </button>
                 <input id="nps-volume" type="range" min="0" max="1" step="0.01" value="0.8" aria-label="Volumen">
-              </label>
+              </div>
             </div>
 
             <div id="nps-youtube-slot" class="nps-youtube-slot" hidden>
@@ -172,7 +210,9 @@ header('Content-Type: text/html; charset=utf-8');
         <div id="nps-drawer" class="nps-drawer" hidden>
           <div class="nps-drawer-head">
             <strong id="nps-drawer-title">Cola</strong>
-            <button class="icon-button" data-action="close-nps-drawer" aria-label="Cerrar">×</button>
+            <button class="icon-button nps-icon-btn" data-action="close-nps-drawer" aria-label="Cerrar">
+              <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M6 6l12 12M18 6 6 18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>
+            </button>
           </div>
           <div id="nps-drawer-content" class="nps-drawer-content"></div>
         </div>

@@ -792,12 +792,27 @@ function applyNpsBackground(url) {
   img.src = url;
 }
 
+
+function npsFallbackHtml() {
+  return `<div class="nps-art-fallback" aria-hidden="true">
+    <div class="nps-art-fallback-visual">
+      <span class="nps-af-orb nps-af-orb-a"></span>
+      <span class="nps-af-orb nps-af-orb-b"></span>
+      <svg class="nps-af-wave" viewBox="0 0 120 120" focusable="false" aria-hidden="true">
+        <path d="M18 68c10-18 18-18 28 0s18 18 28 0 18-18 28 0" fill="none" stroke="currentColor" stroke-width="3.2" stroke-linecap="round"/>
+        <path d="M24 50c8-12 14-12 22 0s14 12 22 0 14-12 22 0" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" opacity=".7"/>
+        <circle cx="60" cy="60" r="28" fill="none" stroke="currentColor" stroke-width="1.5" opacity=".35"/>
+      </svg>
+      <span class="nps-af-note">♫</span>
+    </div>
+  </div>`;
+}
 function applyNpsArtwork(track, url) {
   const art = document.querySelector("#nps-art");
   if (!art) return;
   const label = trackCoverFallbackLabel(track);
   if (!url) {
-    art.innerHTML = `<span class="nps-art-fallback" aria-hidden="true">${escapeHtml(label)}</span>`;
+    art.innerHTML = npsFallbackHtml();
     art.classList.remove("has-image");
     return;
   }
@@ -815,7 +830,7 @@ function applyNpsArtwork(track, url) {
   img.onerror = () => {
     const current = currentTrack();
     if ((current?.id || null) !== (track?.id || null)) return;
-    art.innerHTML = `<span class="nps-art-fallback" aria-hidden="true">${escapeHtml(label)}</span>`;
+    art.innerHTML = npsFallbackHtml();
     art.classList.remove("has-image");
   };
   img.src = url;
@@ -840,13 +855,20 @@ function syncNowPlayingScreen() {
   const artChanged = trackId !== npsArtTrackId;
   if (art && artChanged) {
     npsArtTrackId = trackId;
-    art.innerHTML = `<span class="nps-art-fallback" aria-hidden="true">${escapeHtml(trackCoverFallbackLabel(track))}</span>`;
+    art.innerHTML = npsFallbackHtml();
     art.classList.remove("has-image");
   }
   if (fav) {
-    fav.textContent = track?.favorite ? "♥" : "♡";
-    fav.classList.toggle("is-on", Boolean(track?.favorite));
-    fav.setAttribute("aria-label", track?.favorite ? t("player.removeFavorites") : t("player.addFavorites"));
+    const favOn = Boolean(track?.favorite);
+    fav.classList.toggle("is-on", favOn);
+    fav.setAttribute("aria-label", favOn ? t("player.removeFavorites") : t("player.addFavorites"));
+    if (fav.classList.contains('nps-favorite')) {
+      fav.innerHTML = favOn
+        ? '<svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M12 21s-7.5-4.35-10.2-8.7C.33 9.96 1.02 7.2 2.88 5.34A5.4 5.4 0 0 1 12 6.24a5.4 5.4 0 0 1 9.12-.9c1.86 1.86 2.55 4.62 1.08 6.96C19.5 16.65 12 21 12 21Z" fill="currentColor" stroke="currentColor" stroke-width="1.4"/></svg>'
+        : '<svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M12 21s-7.5-4.35-10.2-8.7C.33 9.96 1.02 7.2 2.88 5.34A5.4 5.4 0 0 1 12 6.24a5.4 5.4 0 0 1 9.12-.9c1.86 1.86 2.55 4.62 1.08 6.96C19.5 16.65 12 21 12 21Z" fill="none" stroke="currentColor" stroke-width="1.8"/></svg>';
+    } else {
+      fav.textContent = favOn ? "♥" : "♡";
+    }
   }
   // sync footer favorite too
   const footerFav = document.querySelector('.player .player-favorite');
@@ -857,8 +879,12 @@ function syncNowPlayingScreen() {
   }
   // sync play state
   const playing = !player.paused;
+  const playSvg = playing
+    ? '<svg class="nps-play-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><rect x="7" y="5.5" width="3" height="13" rx="1" fill="currentColor"/><rect x="14" y="5.5" width="3" height="13" rx="1" fill="currentColor"/></svg>'
+    : '<svg class="nps-play-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M8 5.5v13l11-6.5L8 5.5z" fill="currentColor"/></svg>';
   nowPlayingScreen.querySelectorAll('[data-action="toggle-play"]').forEach(btn => {
-    btn.textContent = playing ? "Ⅱ" : "▶";
+    if (btn.classList.contains('nps-play')) btn.innerHTML = playSvg;
+    else btn.textContent = playing ? "Ⅱ" : "▶";
     btn.setAttribute("aria-label", playing ? t("player.pause") : t("player.play"));
   });
   nowPlayingScreen.querySelectorAll('[data-action="shuffle"]').forEach(btn => btn.classList.toggle("is-on", Boolean(player.shuffle)));
@@ -867,6 +893,7 @@ function syncNowPlayingScreen() {
     btn.setAttribute("aria-label", t(player.repeat === "off" ? "player.repeatOff" : player.repeat === "all" ? "player.repeatAll" : "player.repeatOne"));
   });
   syncNowPlayingProgress();
+  syncNpsVolumeIcon();
   syncYouTubeSlot();
   if (artChanged) {
     applyNpsTheme(NPS_FALLBACK_THEME);
@@ -886,6 +913,14 @@ function syncNowPlayingScreen() {
       }).catch(() => {});
     }
   }
+}
+
+function syncNpsVolumeIcon() {
+  const btn = document.querySelector('#nps-volume-btn');
+  if (!btn) return;
+  const muted = Number(player.volume ?? 0) <= 0.001;
+  btn.classList.toggle('is-muted', muted);
+  btn.setAttribute('aria-label', muted ? 'Activar sonido' : 'Silenciar');
 }
 
 function syncNowPlayingProgress() {
@@ -1983,6 +2018,20 @@ async function handleAction(action, target) {
     closeNowPlayingScreen();
   } else if (action === "close-nps-drawer") {
     closeNpsDrawer();
+  } else if (action === "toggle-mute") {
+    const currentVol = Number(player.volume ?? 1);
+    if (currentVol > 0) {
+      window.__npsLastVolume = currentVol;
+      player.setVolume(0);
+    } else {
+      player.setVolume(Number(window.__npsLastVolume) > 0 ? Number(window.__npsLastVolume) : 0.8);
+    }
+    const vol = String(player.volume ?? 0);
+    const volumeInput = document.querySelector("#volume");
+    if (volumeInput) volumeInput.value = vol;
+    const npsVolume = document.querySelector("#nps-volume");
+    if (npsVolume) npsVolume.value = vol;
+    syncNpsVolumeIcon();
   } else if (action === "open-now-playing-menu") {
     if (npsDrawerMode === "queue") closeNpsDrawer(); else openNpsDrawer("queue");
   } else if (action === "remove-queue") {
@@ -2144,6 +2193,7 @@ document.addEventListener("input", event => {
     const otherId = event.target.id === "volume" ? "nps-volume" : "volume";
     const other = document.getElementById(otherId);
     if (other && other.value !== event.target.value) other.value = event.target.value;
+    syncNpsVolumeIcon();
   }
   if (event.target.id === "seek" || event.target.id === "nps-seek") {
     const ratio = Math.max(0, Math.min(1, Number(event.target.value) / 1000));
