@@ -1,4 +1,4 @@
-import { ApiClient } from "./ApiClient.js?v=15";
+import { ApiClient } from "./ApiClient.js?v=16";
 
 const DATABASE = "sakai-sound-local";
 const VERSION = 2;
@@ -283,10 +283,15 @@ export class LibraryService {
     return this.api.searchYouTube(query, options);
   }
 
-  async getSongs() {
-    if (!this.isAccount()) return this.getAll("songs");
+  async getSongs(scope = "library") {
+    if (!this.isAccount()) {
+      const songs = await this.getAll("songs");
+      if (scope === "uploads") return songs.filter(song => song?.origin === "upload");
+      if (scope === "all") return songs;
+      return songs.filter(song => song?.origin !== "youtube");
+    }
 
-    const data = await this.api.listTracks();
+    const data = await this.api.listTracks(scope);
     if (data?.limits) this.uploadLimits = data.limits;
     return data?.tracks || [];
   }

@@ -27,9 +27,11 @@ final class LibraryController
     {
         $user = Api::requireUser();
         $userId = (int) $user['id'];
+        $scope = trim((string) ($_GET['scope'] ?? 'library'));
 
         Api::success([
-            'tracks' => $this->library->list($userId),
+            'tracks' => $this->library->list($userId, $scope),
+            'scope' => $scope,
             'limits' => [
                 'maxUploadBytes' => UploadLimits::maxBytes(),
                 'maxUploadMegabytes' => UploadLimits::maxMegabytes(),

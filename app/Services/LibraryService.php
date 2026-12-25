@@ -33,9 +33,10 @@ final class LibraryService
     }
 
     /** @return list<array<string, mixed>> */
-    public function list(int $userId): array
+    public function list(int $userId, string $scope = 'library'): array
     {
-        return $this->library->listForUser($userId);
+        $scope = in_array($scope, ['library', 'uploads', 'all'], true) ? $scope : 'library';
+        return $this->library->listForUser($userId, $scope);
     }
 
     /**

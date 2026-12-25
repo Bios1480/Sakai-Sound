@@ -1,4 +1,4 @@
-import { LibraryService } from "./services/LibraryService.js?v=15";
+import { LibraryService } from "./services/LibraryService.js?v=16";
 import { PlaybackManager } from "./playback/PlaybackManager.js?v=9";
 import { ThemeService } from "./services/ThemeService.js?v=8";
 import { TrackCard, escapeHtml, formatTime } from "./components/TrackCard.js?v=9";
@@ -109,6 +109,19 @@ function sortedSongs(list = songs) {
   return [...list].sort((a, b) => (b.addedAt || 0) - (a.addedAt || 0));
 }
 
+function isUploadSong(song) {
+  return song?.origin === "upload";
+}
+
+function isLibrarySong(song) {
+  // Biblioteca/Álbumes: colección real del usuario (subidas/locales).
+  // Excluye YouTube para no mostrar búsquedas/reproducciones auto-guardadas.
+  return song?.origin === "upload" || song?.origin === "local";
+}
+
+function librarySongs() { return songs.filter(isLibrarySong); }
+function uploadSongs() { return songs.filter(isUploadSong); }
+
 function songList(list, options = {}) {
   if (!list.length) return "";
   return `<div class="track-list">${list.map(song => TrackCard(song, {
@@ -147,13 +160,14 @@ function albumTile(name, tracks) {
 }
 
 function renderHome() {
-  const recent = sortedSongs().slice(0, 6);
+  const collection = librarySongs();
+  const recent = sortedSongs(collection).slice(0, 6);
   const favoriteSongs = songs.filter(song => song.favorite).slice(0, 4);
   const recentHistory = history.slice(0, 4).map(item => getSong(item.songId)).filter(Boolean);
   const quickItems = [...recentHistory, ...recent.filter(song => !recentHistory.some(item => item.id === song.id))].slice(0, 6);
 
   const albumsMap = new Map();
-  for (const song of songs) {
+  for (const song of collection) {
     const name = song.album || t("common.noAlbum");
     if (!albumsMap.has(name)) albumsMap.set(name, []);
     albumsMap.get(name).push(song);
@@ -220,13 +234,13 @@ function renderPlaylistCards(items) {
 }
 
 function renderLibrary(route) {
-  let list = songs;
+  let list = librarySongs();
   if (route === "/favorites") list = songs.filter(song => song.favorite);
-  if (route === "/uploads") list = sortedSongs();
+  if (route === "/uploads") list = uploadSongs();
   if (route === "/history") list = history.map(item => getSong(item.songId)).filter(Boolean);
   if (route === "/explore" && searchTerm) {
     const query = searchTerm.toLocaleLowerCase();
-    list = songs.filter(song => `${song.title} ${song.artist} ${song.album}`.toLocaleLowerCase().includes(query));
+    list = librarySongs().filter(song => `${song.title} ${song.artist} ${song.album}`.toLocaleLowerCase().includes(query));
   }
   const sortBy = document.querySelector("#library-sort")?.value || themeService.get("library.sort", "added");
   list = [...list];
@@ -469,15 +483,25 @@ function registerYouTubeTrack(track) {
     const index = player.queue.indexOf(staleId);
     if (index >= 0) player.queue[index] = track.id;
     if (player.currentTrack?.id === staleId) player.currentTrack = track;
+    // Limpia cualquier residuo temporal del pool de colección.
+    const staleSongIndex = songs.findIndex(song => String(song.id) === String(staleId));
+    if (staleSongIndex >= 0) songs.splice(staleSongIndex, 1);
   }
   player.emit("queue");
 
   youtubeTracks.set(track.youtubeId, track);
   youtubeById.set(track.id, track);
 
-  const existing = songs.findIndex(song => song.id === track.id);
-  if (existing >= 0) songs[existing] = track;
-  else songs.push(track);
+  const isTempYouTube = String(track.id).startsWith("yt:") && track.origin === "youtube";
+  const existing = songs.findIndex(song => String(song.id) === String(track.id));
+  if (isTempYouTube) {
+    // Las pistas temporales (solo reproducción/búsqueda) no deben entrar al pool
+    // global usado por Biblioteca/Álbumes/Subidas. Se resuelven por mapas de YouTube.
+    if (existing >= 0) songs.splice(existing, 1);
+  } else {
+    if (existing >= 0) songs[existing] = track;
+    else songs.push(track);
+  }
 
   // Los resultados de búsqueda que aún usaban el id temporal se reasignan.
   youtubeResults = youtubeResults.map(item => (youtubeVideoIdFrom(item.id) === track.youtubeId ? { ...item, savedId: track.id } : item));
@@ -811,28 +835,15 @@ async function playYouTubeTrack(track, sourceTracks = [track]) {
   const adapter = await prepareYouTubeEmbed({ ...track, youtubeId: videoId });
   player.setExternal(adapter);
 
-  // Se guarda antes de reproducir: si falla (p. ej. sin sesión), el vídeo
-  // igualmente suena y se reintentará al añadirlo a una playlist.
-  let saved = track;
-  try {
-    saved = await ensureYouTubeTrack({
-      youtubeId: videoId,
-      title: track.title,
-      artist: track.artist,
-      // La duración ya conocida (BD o reproductor) se persiste en el mismo
-      // guardado: evita una segunda llamada cuando el IFrame aún no la dio.
-      duration: track.duration || adapter.duration
-    });
-  } catch (error) {
-    notify(error?.message || t("notify.saveVideoError"), { force: true });
-    // Se registra como pista local para que la cola siga pudiendo resolverla.
-    saved = registerYouTubeTrack(buildYouTubeTrack(videoId, {
-      title: track.title,
-      artist: track.artist,
-      duration: track.duration,
-      favorite: track.favorite
-    }));
-  }
+  // No se guarda automáticamente al reproducir: buscar/reproducir no debe
+  // contaminar Biblioteca/Álbumes/Subidas. La persistencia ocurre solo en
+  // acciones explícitas (favorito/playlist) vía resolveLibraryTrack().
+  const saved = registerYouTubeTrack(buildYouTubeTrack(videoId, {
+    title: track.title,
+    artist: track.artist,
+    duration: track.duration || adapter.duration || 0,
+    favorite: Boolean(track.favorite)
+  }));
 
   const playlist = sourceTracks.map(item => (item.id === track.id ? saved : item));
   await player.playExternal(saved, playlist);
@@ -917,7 +928,7 @@ function renderPlaylists() {
 
 function renderAlbums() {
   const albums = new Map();
-  for (const song of songs) {
+  for (const song of librarySongs()) {
     const name = song.album || t("common.noAlbum");
     if (!albums.has(name)) albums.set(name, []);
     albums.get(name).push(song);
@@ -932,14 +943,15 @@ function renderAlbums() {
 }
 
 function renderSettings() {
-  const size = songs.reduce((total, song) => total + (Number(song.size) || 0), 0);
+  const collection = librarySongs();
+  const size = collection.reduce((total, song) => total + (Number(song.size) || 0), 0);
   const sizeLabel = size > 1024 * 1024 ? `${(size / 1024 / 1024).toFixed(1)} MB` : size ? `${Math.round(size / 1024)} KB` : "0 B";
   const auth = {
     authenticated: library.isAccount(),
     user: library.getUser(),
     localCount: localSongCount
   };
-  return SettingsPanel(settingsCategory, themeService.preferences, { count: songs.length, size: sizeLabel }, auth);
+  return SettingsPanel(settingsCategory, themeService.preferences, { count: collection.length, size: sizeLabel }, auth);
 }
 
 function renderPage(route = router.route) {
@@ -956,7 +968,8 @@ function renderPage(route = router.route) {
   else if (route === "/albums") content = renderAlbums();
   else if (route === "/settings") content = renderSettings();
   else if (route === "/discover") {
-    content = songs.length ? `<section class="hero"><div class="hero-copy"><span class="eyebrow">${t("discover.heroEyebrow")}</span><h2>${t("discover.heroTitle")}</h2><p>${t("discover.heroText")}</p><a class="button button-primary" href="#/library">${t("discover.exploreLibrary")}</a></div></section>${songList(sortedSongs().slice(0, 6))}` :
+    const collection = librarySongs();
+    content = collection.length ? `<section class="hero"><div class="hero-copy"><span class="eyebrow">${t("discover.heroEyebrow")}</span><h2>${t("discover.heroTitle")}</h2><p>${t("discover.heroText")}</p><a class="button button-primary" href="#/library">${t("discover.exploreLibrary")}</a></div></section>${songList(sortedSongs(collection).slice(0, 6))}` :
       emptyState(t("discover.emptyTitle"), t("discover.emptyText"), `<button class="button button-primary" data-action="import">${t("common.importMusic")}</button>`);
   }
   page.innerHTML = `<div class="page-kicker">${kicker}</div><h1 class="page-title">${title}</h1><p class="page-description">${description}</p>${content}`;
@@ -1099,7 +1112,9 @@ function applyCurrentPlaybackPreferences() {
 async function refreshData() {
   const names = [t("refresh.warningLibrary"), t("refresh.warningPlaylists"), t("refresh.warningHistory")];
   const results = await Promise.allSettled([
-    library.getSongs(), library.getPlaylists(), library.getHistory()
+    // "all" mantiene el pool de resolución (favoritos/historial/playlists),
+    // pero las vistas Biblioteca/Álbumes/Subidas se filtran por origen.
+    library.getSongs("all"), library.getPlaylists(), library.getHistory()
   ]);
   const warnings = [];
 
@@ -1624,7 +1639,7 @@ async function handleAction(action, target) {
     selectedAlbum = target.dataset.album;
     renderPage("/albums");
   } else if (action === "play-album") {
-    const tracks = songs.filter(song => song.album === target.dataset.album);
+    const tracks = librarySongs().filter(song => song.album === target.dataset.album);
     if (tracks.length) await playTracks(tracks[0], tracks);
   } else if (action === "toggle-play") player.toggle();
   else if (action === "next") await player.step(1);
@@ -1809,12 +1824,12 @@ document.addEventListener("input", event => {
     // filtra la biblioteca al escribir y busca completa al enviar (submit).
     searchTerm = event.target.value.trim();
     const query = searchTerm.toLocaleLowerCase();
-    const result = songs.filter(song => `${song.title} ${song.artist} ${song.album}`.toLocaleLowerCase().includes(query));
+    const result = librarySongs().filter(song => `${song.title} ${song.artist} ${song.album}`.toLocaleLowerCase().includes(query));
     document.querySelector("#library-results").innerHTML = result.length ? songList(result) : emptyState(t("empty.localNoMatchTitle"), t("empty.localNoMatchText"));
   }
   if (event.target.id === "library-filter") {
     const query = event.target.value.toLocaleLowerCase();
-    const result = sortedSongs().filter(song => `${song.title} ${song.artist} ${song.album}`.toLocaleLowerCase().includes(query));
+    const result = sortedSongs(librarySongs()).filter(song => `${song.title} ${song.artist} ${song.album}`.toLocaleLowerCase().includes(query));
     document.querySelector("#library-results").innerHTML = result.length ? songList(result, { showDelete: true }) : emptyState(t("empty.noResultsTitle"), t("empty.noResultsText"));
   }
   if (event.target.id === "volume" || event.target.id === "nps-volume") {
@@ -1834,7 +1849,7 @@ document.addEventListener("change", event => {
     fileInput.value = "";
   }
   if (event.target.id === "library-sort") {
-    const list = [...songs];
+    const list = [...librarySongs()];
     if (event.target.value === "title") list.sort((a, b) => a.title.localeCompare(b.title));
     else if (event.target.value === "artist") list.sort((a, b) => a.artist.localeCompare(b.artist));
     else if (event.target.value === "album") list.sort((a, b) => a.album.localeCompare(b.album));
@@ -1912,8 +1927,9 @@ player.addEventListener("time", () => {
   });
   syncNowPlayingProgress();
 });
-// YouTube solo reporta la duración cuando el iframe la conoce: la primera vez
-// que se reproduce un vídeo se completa en la biblioteca (y así queda guardada).
+// YouTube solo reporta la duración cuando el iframe la conoce.
+// Se actualiza en memoria; NO se persiste automáticamente (evita contaminar
+// Biblioteca/Álbumes/Subidas). La persistencia ocurre solo en acciones explícitas.
 const youtubeDurationKnown = new Set();
 player.addEventListener("time", () => {
   const track = player.currentTrack;
@@ -1923,9 +1939,6 @@ player.addEventListener("time", () => {
   youtubeDurationKnown.add(track.youtubeId);
   if (Number(track.duration) > 0) return;
   track.duration = duration;
-  library.saveYouTubeTrack({ youtubeId: track.youtubeId, title: track.title, artist: track.artist, duration })
-    .then(saved => registerYouTubeTrack(saved))
-    .catch(() => {});
 });
 
 player.addEventListener("queue", () => {

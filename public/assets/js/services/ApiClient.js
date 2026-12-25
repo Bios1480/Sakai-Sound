@@ -158,8 +158,11 @@ export class ApiClient {
     })).data;
   }
 
-  async listTracks() {
-    return (await this.request("library/list.php")).data;
+  async listTracks(scope = "library") {
+    const params = new URLSearchParams();
+    if (scope) params.set("scope", scope);
+    const qs = params.toString();
+    return (await this.request(`library/list.php${qs ? `?${qs}` : ""}`)).data;
   }
 
   async uploadTrack(formData) {

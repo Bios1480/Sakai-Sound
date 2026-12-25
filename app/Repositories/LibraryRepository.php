@@ -19,8 +19,18 @@ final class LibraryRepository
     }
 
     /** @return list<array<string, mixed>> */
-    public function listForUser(int $usuarioId): array
+    public function listForUser(int $usuarioId, string $scope = 'library'): array
     {
+        $where = 'WHERE m.usuario_id = :usuario_id';
+        if ($scope === 'uploads') {
+            $where .= " AND m.origen = 'upload'";
+        } elseif ($scope === 'library') {
+            // Biblioteca/colección: solo subidas o canciones locales reales.
+            // YouTube no se lista aquí para evitar contaminación por búsqueda/reproducción.
+            $where .= " AND m.origen IN ('upload', 'local')";
+        }
+        // scope 'all' devuelve todo (uso interno/compatibilidad).
+
         $stmt = $this->pdo->prepare(
             'SELECT m.id, m.titulo, ar.nombre AS artista, al.titulo AS album,
                     m.duracion, m.genero, m.formato, m.mime_type, m.origen,
@@ -32,7 +42,7 @@ final class LibraryRepository
              LEFT JOIN albumes al ON al.id = m.album_id
              LEFT JOIN archivos_musica a ON a.id = m.archivo_id AND a.usuario_id = m.usuario_id
              LEFT JOIN favoritos f ON f.musica_id = m.id AND f.usuario_id = m.usuario_id
-             WHERE m.usuario_id = :usuario_id
+             ' . $where . '
              ORDER BY m.created_at DESC, m.id DESC'
         );
         $stmt->execute([':usuario_id' => $usuarioId]);
