@@ -12,8 +12,8 @@ header('Content-Type: text/html; charset=utf-8');
   <meta name="description" content="Sakai-Sound: tu música, organizada y reproducida desde este dispositivo.">
   <title>Sakai-Sound</title>
   <link rel="stylesheet" href="assets/css/tokens.css?v=8">
-  <link rel="stylesheet" href="assets/css/app.css?v=25">
-  <script type="module" src="assets/js/app.js?v=32"></script>
+  <link rel="stylesheet" href="assets/css/app.css?v=26">
+  <script type="module" src="assets/js/app.js?v=33"></script>
 </head>
 <body>
   <div class="app-shell" id="app">
@@ -102,59 +102,70 @@ header('Content-Type: text/html; charset=utf-8');
     <section id="now-playing-screen" class="now-playing-screen" hidden aria-label="Reproducción en curso">
       <div class="nps-backdrop" data-action="close-now-playing"></div>
       <div class="nps-panel">
+        <div class="nps-bg" aria-hidden="true">
+          <div class="nps-bg-image" id="nps-bg-image"></div>
+          <div class="nps-bg-scrim"></div>
+        </div>
+
         <header class="nps-header">
-          <button class="icon-button" data-action="close-now-playing" aria-label="Volver">↓</button>
+          <button class="icon-button nps-header-btn" data-action="close-now-playing" aria-label="Volver" title="Volver">﹀</button>
           <div class="nps-header-copy">
             <span class="eyebrow" id="nps-context">REPRODUCIENDO DESDE</span>
             <strong id="nps-source">Tu biblioteca</strong>
           </div>
-          <button class="icon-button" data-action="open-now-playing-menu" aria-label="Opciones">⋯</button>
+          <button class="icon-button nps-header-btn" data-action="open-now-playing-menu" aria-label="Opciones" title="Opciones">⋯</button>
         </header>
 
         <div class="nps-body">
-          <div class="nps-art-wrap">
-            <div class="nps-art" id="nps-art">♫</div>
-          </div>
-
-          <div class="nps-meta">
-            <div class="nps-meta-copy">
-              <strong id="nps-title">Elige una canción</strong>
-              <span id="nps-artist">Tu biblioteca local</span>
-              <span id="nps-album" class="nps-album"></span>
-            </div>
-            <button class="icon-button nps-favorite" data-action="toggle-current-favorite" aria-label="Añadir a favoritos">♡</button>
-          </div>
-
-          <div class="nps-progress">
-            <input id="nps-seek" type="range" min="0" max="1000" value="0" aria-label="Posición de reproducción">
-            <div class="nps-times">
-              <time id="nps-current-time">0:00</time>
-              <time id="nps-duration">0:00</time>
+          <div class="nps-stage">
+            <div class="nps-art-wrap">
+              <div class="nps-art" id="nps-art"><span class="nps-art-fallback" aria-hidden="true">♫</span></div>
             </div>
           </div>
 
-          <div class="nps-controls">
-            <button class="icon-button optional-control" data-action="shuffle" aria-label="Aleatorio" title="Aleatorio">⤨</button>
-            <button class="icon-button" data-action="previous" aria-label="Anterior">|◀</button>
-            <button class="play-button nps-play" data-action="toggle-play" aria-label="Reproducir">▶</button>
-            <button class="icon-button" data-action="next" aria-label="Siguiente">▶|</button>
-            <button class="icon-button optional-control" data-action="repeat" aria-label="Repetir" title="Repetir">↻</button>
-          </div>
+          <div class="nps-main">
+            <div class="nps-meta">
+              <div class="nps-meta-copy">
+                <strong id="nps-title">Elige una canción</strong>
+                <span id="nps-artist">Tu biblioteca local</span>
+                <span id="nps-album" class="nps-album"></span>
+              </div>
+              <button class="icon-button nps-favorite" data-action="toggle-current-favorite" aria-label="Añadir a favoritos">♡</button>
+            </div>
 
-          <div class="nps-secondary">
-            <button class="icon-button" data-action="add-current-to-playlist" aria-label="Agregar a playlist">＋</button>
-            <button class="icon-button lyrics-shortcut" data-action="open-lyrics" aria-label="Letras" title="Letras">Aa</button>
-            <button class="icon-button" data-action="open-queue" aria-label="Abrir cola">☷</button>
-            <label class="nps-volume" aria-label="Volumen">
-              <span aria-hidden="true">🔈</span>
-              <input id="nps-volume" type="range" min="0" max="1" step="0.01" value="0.8" aria-label="Volumen">
-            </label>
-          </div>
+            <div class="nps-progress">
+              <input id="nps-seek" type="range" min="0" max="1000" value="0" aria-label="Posición de reproducción">
+              <div class="nps-times">
+                <time id="nps-current-time">0:00</time>
+                <time id="nps-duration">0:00</time>
+              </div>
+            </div>
 
-          <div id="nps-youtube-slot" class="nps-youtube-slot" hidden>
-            <div class="nps-youtube-label"><span class="eyebrow">FUENTE</span><strong>Reproductor oficial de YouTube</strong></div>
-            <div id="nps-youtube-host" class="nps-youtube-host"></div>
-            <p class="nps-youtube-note">Este vídeo se reproduce con el reproductor embebido oficial de YouTube.</p>
+            <div class="nps-controls">
+              <button class="icon-button nps-transport-btn optional-control" data-action="shuffle" aria-label="Aleatorio" title="Aleatorio">⤨</button>
+              <button class="icon-button nps-transport-btn" data-action="previous" aria-label="Anterior" title="Anterior">|◀</button>
+              <button class="play-button nps-play" data-action="toggle-play" aria-label="Reproducir">▶</button>
+              <button class="icon-button nps-transport-btn" data-action="next" aria-label="Siguiente" title="Siguiente">▶|</button>
+              <button class="icon-button nps-transport-btn optional-control" data-action="repeat" aria-label="Repetir" title="Repetir">↻</button>
+            </div>
+
+            <div class="nps-secondary">
+              <div class="nps-secondary-group">
+                <button class="icon-button" data-action="add-current-to-playlist" aria-label="Agregar a playlist" title="Agregar a playlist">＋</button>
+                <button class="icon-button lyrics-shortcut" data-action="open-lyrics" aria-label="Letras" title="Letras">Aa</button>
+                <button class="icon-button" data-action="open-queue" aria-label="Abrir cola" title="Cola">☷</button>
+              </div>
+              <label class="nps-volume" aria-label="Volumen">
+                <span aria-hidden="true">🔈</span>
+                <input id="nps-volume" type="range" min="0" max="1" step="0.01" value="0.8" aria-label="Volumen">
+              </label>
+            </div>
+
+            <div id="nps-youtube-slot" class="nps-youtube-slot" hidden>
+              <div class="nps-youtube-label"><span class="eyebrow">FUENTE</span><strong>Reproductor oficial de YouTube</strong></div>
+              <div id="nps-youtube-host" class="nps-youtube-host"></div>
+              <p class="nps-youtube-note">Este vídeo se reproduce con el reproductor embebido oficial de YouTube.</p>
+            </div>
           </div>
         </div>
 

@@ -693,6 +693,105 @@ async function resolveTrackCoverUrl(track) {
   return extractEmbeddedCover(track);
 }
 
+const NPS_FALLBACK_THEME = {
+  accent: "#4f8fe6",
+  accentSoft: "rgba(79,143,230,0.28)",
+  bgA: "#10233f",
+  bgB: "#0a1424",
+  glow: "rgba(79,143,230,0.22)"
+};
+
+function clampColor(n) { return Math.max(0, Math.min(255, Math.round(n))); }
+function rgbToHex(r,g,b) { return "#" + [r,g,b].map(v => clampColor(v).toString(16).padStart(2,"0")).join(""); }
+function mixRgb(a,b,t) { return [a[0]+(b[0]-a[0])*t, a[1]+(b[1]-a[1])*t, a[2]+(b[2]-a[2])*t]; }
+function luminance(r,g,b){ return (0.2126*r + 0.7152*g + 0.0722*b)/255; }
+
+function extractPaletteFromImageUrl(url) {
+  return new Promise((resolve) => {
+    if (!url) return resolve(null);
+    const img = new Image();
+    img.decoding = "async";
+    // Solo intentamos CORS para http(s); object/blob/data no lo necesitan.
+    if (/^https?:/i.test(url)) img.crossOrigin = "anonymous";
+    img.onload = () => {
+      try {
+        const canvas = document.createElement("canvas");
+        const ctx = canvas.getContext("2d", { willReadFrequently: true });
+        if (!ctx) return resolve(null);
+        const w = 24, h = 24;
+        canvas.width = w; canvas.height = h;
+        ctx.drawImage(img, 0, 0, w, h);
+        const data = ctx.getImageData(0, 0, w, h).data;
+        let r=0,g=0,b=0,count=0, r2=0,g2=0,b2=0,count2=0;
+        for (let i=0; i<data.length; i+=4) {
+          const a = data[i+3];
+          if (a < 40) continue;
+          const pr=data[i], pg=data[i+1], pb=data[i+2];
+          const lum = luminance(pr,pg,pb);
+          const sat = Math.max(pr,pg,pb) - Math.min(pr,pg,pb);
+          // color de acento: prioriza píxeles con algo de saturación/luz media
+          const weight = 1 + (sat/255)*1.5;
+          r += pr*weight; g += pg*weight; b += pb*weight; count += weight;
+          // base oscura
+          const darkWeight = 1 + (1-lum)*0.8;
+          r2 += pr*darkWeight; g2 += pg*darkWeight; b2 += pb*darkWeight; count2 += darkWeight;
+        }
+        if (!count || !count2) return resolve(null);
+        const accent = [r/count, g/count, b/count];
+        const darkBase = [r2/count2, g2/count2, b2/count2];
+        // Asegurar acento visible pero no chillón
+        const accLum = luminance(accent[0],accent[1],accent[2]);
+        const accentAdjusted = accLum < 0.25 ? mixRgb(accent,[255,255,255],0.25) : accLum > 0.82 ? mixRgb(accent,[0,0,0],0.25) : accent;
+        const bgA = mixRgb(darkBase, [10,18,32], 0.45);
+        const bgB = mixRgb(darkBase, [5,10,18], 0.7);
+        const glow = mixRgb(accentAdjusted, [80,120,200], 0.15);
+        resolve({
+          accent: rgbToHex(accentAdjusted[0],accentAdjusted[1],accentAdjusted[2]),
+          accentSoft: `rgba(${clampColor(accentAdjusted[0])},${clampColor(accentAdjusted[1])},${clampColor(accentAdjusted[2])},0.28)`,
+          bgA: rgbToHex(bgA[0],bgA[1],bgA[2]),
+          bgB: rgbToHex(bgB[0],bgB[1],bgB[2]),
+          glow: `rgba(${clampColor(glow[0])},${clampColor(glow[1])},${clampColor(glow[2])},0.30)`
+        });
+      } catch {
+        resolve(null); // canvas tainted (CORS) u otro fallo
+      }
+    };
+    img.onerror = () => resolve(null);
+    img.src = url;
+  });
+}
+
+function applyNpsTheme(theme) {
+  if (!nowPlayingScreen) return;
+  const t = theme || NPS_FALLBACK_THEME;
+  nowPlayingScreen.style.setProperty("--nps-accent", t.accent);
+  nowPlayingScreen.style.setProperty("--nps-accent-soft", t.accentSoft);
+  nowPlayingScreen.style.setProperty("--nps-bg-a", t.bgA);
+  nowPlayingScreen.style.setProperty("--nps-bg-b", t.bgB);
+  nowPlayingScreen.style.setProperty("--nps-glow", t.glow);
+}
+
+function applyNpsBackground(url) {
+  const bg = document.querySelector("#nps-bg-image");
+  if (!bg) return;
+  if (!url) {
+    bg.style.backgroundImage = "";
+    bg.classList.remove("has-image");
+    return;
+  }
+  const img = new Image();
+  img.decoding = "async";
+  img.onload = () => {
+    bg.style.backgroundImage = `url("${url.replace(/"/g, '\\"')}")`;
+    bg.classList.add("has-image");
+  };
+  img.onerror = () => {
+    bg.style.backgroundImage = "";
+    bg.classList.remove("has-image");
+  };
+  img.src = url;
+}
+
 function applyNpsArtwork(track, url) {
   const art = document.querySelector("#nps-art");
   if (!art) return;
@@ -769,12 +868,23 @@ function syncNowPlayingScreen() {
   });
   syncNowPlayingProgress();
   syncYouTubeSlot();
-  if (track && artChanged) {
-    resolveTrackCoverUrl(track).then((url) => {
-      const current = currentTrack();
-      if ((current?.id || null) !== trackId) return;
-      applyNpsArtwork(current, url);
-    }).catch(() => {});
+  if (artChanged) {
+    applyNpsTheme(NPS_FALLBACK_THEME);
+    applyNpsBackground("");
+    if (track) {
+      resolveTrackCoverUrl(track).then(async (url) => {
+        const current = currentTrack();
+        if ((current?.id || null) !== trackId) return;
+        applyNpsArtwork(current, url);
+        applyNpsBackground(url);
+        if (url) {
+          const palette = await extractPaletteFromImageUrl(url);
+          const current2 = currentTrack();
+          if ((current2?.id || null) !== trackId) return;
+          if (palette) applyNpsTheme(palette);
+        }
+      }).catch(() => {});
+    }
   }
 }
 
@@ -787,7 +897,12 @@ function syncNowPlayingProgress() {
   const dur = document.querySelector("#nps-duration");
   if (ct) ct.textContent = formatTime(current);
   if (dur) dur.textContent = formatTime(duration);
-  if (seek && document.activeElement !== seek) seek.value = duration ? String(Math.round(current / duration * 1000)) : "0";
+  const ratio = duration ? Math.max(0, Math.min(1, current / duration)) : 0;
+  if (seek && document.activeElement !== seek) seek.value = duration ? String(Math.round(ratio * 1000)) : "0";
+  if (seek) {
+    const pct = (ratio * 100).toFixed(2);
+    seek.style.background = `linear-gradient(90deg, var(--nps-accent, #4f8fe6) 0%, color-mix(in srgb, var(--nps-accent, #4f8fe6) 72%, #fff) ${pct}%, rgba(255,255,255,.18) ${pct}%)`;
+  }
 }
 
 function syncYouTubeSlot() {
@@ -2031,7 +2146,12 @@ document.addEventListener("input", event => {
     if (other && other.value !== event.target.value) other.value = event.target.value;
   }
   if (event.target.id === "seek" || event.target.id === "nps-seek") {
-    player.seek(Number(event.target.value) / 1000);
+    const ratio = Math.max(0, Math.min(1, Number(event.target.value) / 1000));
+    player.seek(ratio);
+    if (event.target.id === "nps-seek") {
+      const pct = (ratio * 100).toFixed(2);
+      event.target.style.background = `linear-gradient(90deg, var(--nps-accent, #4f8fe6) 0%, color-mix(in srgb, var(--nps-accent, #4f8fe6) 72%, #fff) ${pct}%, rgba(255,255,255,.18) ${pct}%)`;
+    }
   }
 });
 
