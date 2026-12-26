@@ -146,8 +146,9 @@ export class PlaybackManager extends EventTarget {
 
   syncQueue(track, sourceTracks) {
     this.queue = sourceTracks.map(item => item.id);
-    this.currentIndex = this.queue.indexOf(track.id);
-    if (this.currentIndex < 0) {
+    const trackId = track?.id != null ? String(track.id) : null;
+    this.currentIndex = trackId ? this.queue.findIndex(id => String(id) === trackId) : -1;
+    if (this.currentIndex < 0 && trackId != null) {
       this.queue.unshift(track.id);
       this.currentIndex = 0;
     }
@@ -196,7 +197,8 @@ export class PlaybackManager extends EventTarget {
       this.syncQueue(track, sourceTracks);
     } else {
       this.currentTrack = track;
-      const index = this.queue.indexOf(track.id);
+      const trackId = track?.id != null ? String(track.id) : null;
+      const index = trackId ? this.queue.findIndex(id => String(id) === trackId) : -1;
       if (index >= 0) this.currentIndex = index;
     }
 
@@ -272,8 +274,16 @@ export class PlaybackManager extends EventTarget {
 
   async step(direction) {
     if (!this.queue.length) return;
+    // Re-sincroniza el índice por si la cola cambió de ids (ej. yt:tmp -> id BD).
+    const currentId = this.currentTrack?.id != null ? String(this.currentTrack.id) : null;
+    if (currentId) {
+      const idx = this.queue.findIndex(id => String(id) === currentId);
+      if (idx >= 0) this.currentIndex = idx;
+    }
+
     if (direction < 0 && this.currentTime > 3) {
       this.seekToStart();
+      this.emit("state");
       return;
     }
     let next = this.currentIndex + direction;
@@ -334,7 +344,8 @@ export class PlaybackManager extends EventTarget {
       this.syncQueue(track, queueTracks);
     } else {
       this.currentTrack = track;
-      const index = this.queue.indexOf(track.id);
+      const trackId = track?.id != null ? String(track.id) : null;
+      const index = trackId ? this.queue.findIndex(id => String(id) === trackId) : -1;
       if (index >= 0) this.currentIndex = index;
     }
     this.audio.src = source.url;

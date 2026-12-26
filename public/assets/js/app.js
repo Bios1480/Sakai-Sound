@@ -28,8 +28,16 @@ const youtubeModal = document.createElement("div");
 youtubeModal.id = "youtube-player-modal";
 youtubeModal.className = "youtube-modal";
 youtubeModal.hidden = true;
-youtubeModal.innerHTML = `<div class="youtube-modal-backdrop" data-close-youtube></div><section class="youtube-modal-dialog" role="dialog" aria-modal="true" aria-label="${t("youtubeModal.aria")}" data-i18n-aria="youtubeModal.aria"><header><strong data-i18n="youtubeModal.title">${t("youtubeModal.title")}</strong><button type="button" class="icon-button" data-close-youtube aria-label="${t("youtubeModal.closeAria")}" data-i18n-aria="youtubeModal.closeAria">×</button></header><div id="youtube-player-host"><div id="youtube-player-frame"></div></div><p data-i18n="youtubeModal.note">${t("youtubeModal.note")}</p></section>`;
+youtubeModal.innerHTML = `<div class="youtube-modal-backdrop" data-close-youtube></div><section class="youtube-modal-dialog" role="dialog" aria-modal="true" aria-label="${t("youtubeModal.aria")}" data-i18n-aria="youtubeModal.aria"><header><strong data-i18n="youtubeModal.title">${t("youtubeModal.title")}</strong><button type="button" class="icon-button" data-close-youtube aria-label="${t("youtubeModal.closeAria")}" data-i18n-aria="youtubeModal.closeAria">×</button></header><p data-i18n="youtubeModal.note">${t("youtubeModal.note")}</p></section>`;
 document.body.append(youtubeModal);
+// Host técnico fuera de pantalla: el iframe IFrame API se mantiene vivo sin
+// obligar al usuario a tocar el reproductor integrado. Sakai controla playback.
+const youtubeTechMount = document.createElement("div");
+youtubeTechMount.id = "youtube-tech-mount";
+youtubeTechMount.setAttribute("aria-hidden", "true");
+youtubeTechMount.style.cssText = "position:fixed;left:-9999px;top:0;width:2px;height:2px;overflow:hidden;pointer-events:none;opacity:0.01;";
+youtubeTechMount.innerHTML = '<div id="youtube-player-host"><div id="youtube-player-frame"></div></div>';
+document.body.append(youtubeTechMount);
 
 let songs = [];
 let playlists = [];
@@ -945,26 +953,20 @@ function syncYouTubeSlot() {
   const host = document.querySelector("#nps-youtube-host");
   const floatingHost = document.querySelector("#youtube-player-host");
   const modal = document.querySelector("#youtube-player-modal");
+  const techMount = document.querySelector("#youtube-tech-mount");
   const track = currentTrack();
   const isYT = Boolean(track && (track.origin === "youtube" || track.youtubeId || track.format === "youtube"));
   if (!slot || !host || !floatingHost) return;
   if (isNowPlayingOpen() && isYT) {
     slot.hidden = false;
     if (floatingHost.parentElement !== host) host.appendChild(floatingHost);
-    if (modal) modal.hidden = true; // avoid duplicate visual; host moved inside screen
+    if (modal) modal.hidden = true;
   } else {
     slot.hidden = true;
-    // move host back to modal container if needed
-    const dialog = modal?.querySelector('.youtube-modal-dialog');
-    if (dialog && floatingHost.parentElement !== dialog) {
-      // keep note paragraph at end; insert host before note
-      const note = dialog.querySelector('p');
-      if (note) dialog.insertBefore(floatingHost, note);
-      else dialog.appendChild(floatingHost);
-    }
-    // modal visibility is controlled by youtube playback logic (show on play)
-    if (modal && isYT && youtubeEmbedPlayer) modal.hidden = false;
-    if (modal && !isYT) modal.hidden = true;
+    // Mantener el iframe en un contenedor técnico (renderizado, fuera de pantalla)
+    // para no depender de que el usuario toque el reproductor integrado.
+    if (techMount && floatingHost.parentElement !== techMount) techMount.appendChild(floatingHost);
+    if (modal) modal.hidden = true;
   }
 }
 
@@ -1125,7 +1127,7 @@ async function prepareYouTubeEmbed(track) {
     if (youtubeEmbedPlayer && youtubeLoadedVideoId) return createYouTubeAdapter(youtubeEmbedPlayer, youtubeLoadedVideoId);
     throw new Error(t("error.videoIdInvalid"));
   }
-  showYouTubePanel(true);
+  // No mostrar modal: el iframe vive en host técnico/NPS y Sakai controla la reproducción.
 
   if (youtubeEmbedPlayer && youtubeLoadedVideoId === videoId) {
     // Reutilizar iframe sin forzar playVideo() aquí: el llamador decide
@@ -1257,12 +1259,9 @@ function closeYouTubePlayer() {
   youtubeStateHandler = null;
   player.setExternal(null);
   const host = document.querySelector("#youtube-player-host");
-  // Si el host fue movido a la pantalla de reproducción, devolverlo al modal.
-  const dialog = modal?.querySelector('.youtube-modal-dialog');
-  if (host && dialog && host.parentElement !== dialog) {
-    const note = dialog.querySelector('p');
-    if (note) dialog.insertBefore(host, note); else dialog.appendChild(host);
-  }
+  // Devolver el host al contenedor técnico (fuera de pantalla), no al modal.
+  const techMount = document.querySelector("#youtube-tech-mount");
+  if (host && techMount && host.parentElement !== techMount) techMount.appendChild(host);
   if (host) host.innerHTML = '<div id="youtube-player-frame"></div>';
   syncNowPlayingScreen();
 }
