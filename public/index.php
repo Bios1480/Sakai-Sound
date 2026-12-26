@@ -13,7 +13,7 @@ header('Content-Type: text/html; charset=utf-8');
   <title>Sakai-Sound</title>
   <link rel="stylesheet" href="assets/css/tokens.css?v=8">
   <link rel="stylesheet" href="assets/css/app.css?v=27">
-  <script type="module" src="assets/js/app.js?v=34"></script>
+  <script type="module" src="assets/js/app.js?v=35"></script>
 </head>
 <body>
   <div class="app-shell" id="app">
@@ -75,9 +75,9 @@ header('Content-Type: text/html; charset=utf-8');
       <div class="transport">
         <div class="transport-buttons">
           <button class="icon-button optional-control" data-action="shuffle" aria-label="Aleatorio" data-i18n-aria="player.shuffle" title="Aleatorio" data-i18n-title="player.shuffle">⤨</button>
-          <button class="icon-button" data-action="previous" aria-label="Anterior" data-i18n-aria="player.previous">|◀</button>
+          <button class="icon-button" data-action="previous" aria-label="Anterior" data-i18n-aria="player.previous"><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" focusable="false"><path d="M6 5v14M19 6l-9 6 9 6z" fill="currentColor"/></svg></button>
           <button class="play-button" data-action="toggle-play" aria-label="Reproducir">▶</button>
-          <button class="icon-button" data-action="next" aria-label="Siguiente" data-i18n-aria="player.next">▶|</button>
+          <button class="icon-button" data-action="next" aria-label="Siguiente" data-i18n-aria="player.next"><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" focusable="false"><path d="M18 5v14M5 6l9 6-9 6z" fill="currentColor"/></svg></button>
           <button class="icon-button optional-control" data-action="repeat" aria-label="Repetir: desactivado" title="Repetir" data-i18n-title="player.repeat">↻</button>
         </div>
         <div class="progress-row">

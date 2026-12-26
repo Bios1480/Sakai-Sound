@@ -1050,10 +1050,12 @@ function createYouTubeAdapter(instance, videoId = null) {
     videoId,
     get paused() {
       const state = instance.getPlayerState?.();
-      if (state === YT.PlayerState.PLAYING) return false;
-      if (state === YT.PlayerState.PAUSED) return true;
-      // BUFFERING/CUED/UNSTARTED: se asume la última acción del usuario.
-      return intent === "pause";
+      // Solo PLAYING/BUFFERING cuentan como "reproduciendo" real.
+      // UNSTARTED/CUED/PAUSED/ENDED no se consideran reproduciendo para evitar
+      // estado falso cuando el autoplay se bloquea o el vídeo aún no arranca.
+      if (state === YT.PlayerState.PLAYING || state === YT.PlayerState.BUFFERING) return false;
+      if (state === YT.PlayerState.PAUSED || state === YT.PlayerState.ENDED || state === YT.PlayerState.CUED) return true;
+      return true;
     },
     get currentTime() {
       const value = instance.getCurrentTime?.();
@@ -1069,23 +1071,23 @@ function createYouTubeAdapter(instance, videoId = null) {
     },
     play() {
       intent = "play";
-      instance.playVideo?.();
+      try { instance.playVideo?.(); } catch { /* ignore */ }
     },
     pause() {
       intent = "pause";
-      instance.pauseVideo?.();
+      try { instance.pauseVideo?.(); } catch { /* ignore */ }
     },
     seekTo(seconds) {
-      instance.seekTo?.(Math.max(0, Number(seconds) || 0), true);
+      try { instance.seekTo?.(Math.max(0, Number(seconds) || 0), true); } catch { /* ignore */ }
     },
     /** La API de YouTube usa 0-100; la barra usa 0-1. */
     setVolume(value) {
-      instance.setVolume?.(Math.round(Math.max(0, Math.min(1, Number(value) || 0)) * 100));
+      try { instance.setVolume?.(Math.round(Math.max(0, Math.min(1, Number(value) || 0)) * 100)); } catch { /* ignore */ }
     },
     /** Ajusta la intención cuando YouTube cambia de estado por su cuenta. */
     syncState(state) {
-      if (state === YT.PlayerState.PLAYING) intent = "play";
-      else if (state === YT.PlayerState.PAUSED) intent = "pause";
+      if (state === YT.PlayerState.PLAYING || state === YT.PlayerState.BUFFERING) intent = "play";
+      else if (state === YT.PlayerState.PAUSED || state === YT.PlayerState.ENDED || state === YT.PlayerState.CUED) intent = "pause";
     }
   };
 
@@ -1106,6 +1108,36 @@ function showYouTubePanel(show = true) {
   if (modal) modal.hidden = !show;
 }
 
+let youtubePrepareToken = 0;
+
+function waitForYouTubeState(playerInstance, token, timeoutMs = 6000) {
+  return new Promise(resolve => {
+    let settled = false;
+    const finish = () => {
+      if (settled) return;
+      settled = true;
+      clearTimeout(timer);
+      try { playerInstance?.removeEventListener?.("onStateChange", handler); } catch { /* sin oyente */ }
+      resolve();
+    };
+    const timer = setTimeout(finish, timeoutMs);
+    const handler = event => {
+      if (token !== youtubePrepareToken) { finish(); return; }
+      const state = event?.data;
+      if ([YT.PlayerState.PLAYING, YT.PlayerState.PAUSED, YT.PlayerState.BUFFERING, YT.PlayerState.CUED].includes(state)) {
+        finish();
+      }
+    };
+    try { playerInstance?.addEventListener?.("onStateChange", handler); } catch { /* sin API de eventos */ }
+    try {
+      const current = playerInstance?.getPlayerState?.();
+      if ([YT.PlayerState.PLAYING, YT.PlayerState.PAUSED, YT.PlayerState.BUFFERING, YT.PlayerState.CUED].includes(current)) {
+        finish();
+      }
+    } catch { /* ignore */ }
+  });
+}
+
 /**
  * Carga el reproductor de YouTube para el vídeo indicado (o lo reutiliza si ya
  * está cargado) y devuelve el adaptador que usa la barra de reproducción.
@@ -1115,51 +1147,67 @@ async function prepareYouTubeEmbed(track) {
   const videoId = youtubeVideoIdFrom(track?.youtubeId || track?.id);
   if (!videoId) throw new Error(t("error.videoIdInvalid"));
 
+  const token = ++youtubePrepareToken;
   await ensureYouTubeIframeAPI();
+  if (token !== youtubePrepareToken) {
+    if (youtubeEmbedPlayer && youtubeLoadedVideoId) return createYouTubeAdapter(youtubeEmbedPlayer, youtubeLoadedVideoId);
+    throw new Error(t("error.videoIdInvalid"));
+  }
   showYouTubePanel(true);
 
   if (youtubeEmbedPlayer && youtubeLoadedVideoId === videoId) {
-    if (typeof youtubeEmbedPlayer.playVideo === "function") youtubeEmbedPlayer.playVideo();
+    // Reutilizar iframe sin forzar playVideo() aquí: el llamador decide
+    // (playExternal/toggle) para evitar arranques prematuros o duplicados.
     return createYouTubeAdapter(youtubeEmbedPlayer, videoId);
   }
 
   if (youtubeEmbedPlayer && typeof youtubeEmbedPlayer.loadVideoById === "function") {
-    youtubeEmbedPlayer.loadVideoById(videoId);
     youtubeLoadedVideoId = videoId;
-    // YouTube no notifica cuándo terminó de cargar el nuevo vídeo: se espera
-    // un estado de reproducción (con tope) para conocer su duración real.
-    await new Promise(resolve => {
-      let settled = false;
-      const finish = () => {
-        if (settled) return;
-        settled = true;
-        clearTimeout(timer);
-        try { youtubeEmbedPlayer?.removeEventListener?.("onStateChange", handler); } catch { /* sin oyente */ }
-        resolve();
-      };
-      const timer = setTimeout(finish, 6000);
-      const handler = event => {
-        if ([YT.PlayerState.PLAYING, YT.PlayerState.PAUSED, YT.PlayerState.BUFFERING].includes(event.data)) finish();
-      };
-      youtubeEmbedPlayer?.addEventListener?.("onStateChange", handler);
-    });
+    try {
+      youtubeEmbedPlayer.loadVideoById({ videoId, startSeconds: 0 });
+    } catch {
+      youtubeEmbedPlayer.loadVideoById(videoId);
+    }
+    // Esperar un estado real (playing/buffering/paused/cued) para no marcar
+    // reproducción antes de que YouTube procese el cambio de vídeo.
+    await waitForYouTubeState(youtubeEmbedPlayer, token);
+    if (token !== youtubePrepareToken) {
+      if (youtubeEmbedPlayer && youtubeLoadedVideoId) return createYouTubeAdapter(youtubeEmbedPlayer, youtubeLoadedVideoId);
+      throw new Error(t("error.videoIdInvalid"));
+    }
     return createYouTubeAdapter(youtubeEmbedPlayer, videoId);
   }
 
   const host = document.querySelector("#youtube-player-host");
   host.innerHTML = '<div id="youtube-player-frame"></div>';
-  youtubeEmbedPlayer = await new Promise((resolve, reject) => {
-    const instance = new YT.Player("youtube-player-frame", {
+  const instance = await new Promise((resolve, reject) => {
+    let settled = false;
+    const fail = () => {
+      if (settled) return;
+      settled = true;
+      reject(new Error(t("error.embedBlocked")));
+    };
+    const playerInstance = new YT.Player("youtube-player-frame", {
       width: "100%",
       height: "100%",
       videoId,
       playerVars: { autoplay: 1, playsinline: 1, rel: 0, origin: window.location.origin },
       events: {
-        onReady: () => resolve(instance),
-        onError: () => reject(new Error(t("error.embedBlocked")))
+        onReady: () => {
+          if (settled) return;
+          settled = true;
+          resolve(playerInstance);
+        },
+        onError: fail
       }
     });
   });
+  if (token !== youtubePrepareToken) {
+    try { instance.destroy?.(); } catch { /* petición vieja */ }
+    if (youtubeEmbedPlayer && youtubeLoadedVideoId) return createYouTubeAdapter(youtubeEmbedPlayer, youtubeLoadedVideoId);
+    throw new Error(t("error.videoIdInvalid"));
+  }
+  youtubeEmbedPlayer = instance;
   youtubeLoadedVideoId = videoId;
   return createYouTubeAdapter(youtubeEmbedPlayer, videoId);
 }
@@ -1174,21 +1222,21 @@ async function playYouTubeTrack(track, sourceTracks = [track]) {
   const videoId = youtubeVideoIdFrom(track?.youtubeId || track?.id);
   if (!videoId) throw new Error(t("error.videoIdInvalid"));
 
-  const adapter = await prepareYouTubeEmbed({ ...track, youtubeId: videoId });
-  player.setExternal(adapter);
-
   // No se guarda automáticamente al reproducir: buscar/reproducir no debe
   // contaminar Biblioteca/Álbumes/Subidas. La persistencia ocurre solo en
   // acciones explícitas (favorito/playlist) vía resolveLibraryTrack().
   const saved = registerYouTubeTrack(buildYouTubeTrack(videoId, {
     title: track.title,
     artist: track.artist,
-    duration: track.duration || adapter.duration || 0,
+    duration: track.duration || 0,
     favorite: Boolean(track.favorite)
   }));
 
-  const playlist = sourceTracks.map(item => (item.id === track.id ? saved : item));
-  await player.playExternal(saved, playlist);
+  const playlist = sourceTracks.map(item => {
+    const itemVideoId = youtubeVideoIdFrom(item?.youtubeId || item?.id);
+    return itemVideoId === videoId ? saved : item;
+  });
+  return player.playExternal(saved, playlist);
 }
 
 /** Punto de entrada de los resultados de YouTube (`data-play-youtube`). */
@@ -1215,7 +1263,8 @@ async function playYouTubeVideo(videoId) {
     : [track];
 
   const listened = listenedSecondsFor(track);
-  await playYouTubeTrack(track, queue);
+  const started = await playYouTubeTrack(track, queue);
+  if (started === false) return;
   // Igual que en `playTracks`: la reproducción también cuenta en el historial.
   await startHistorySafe(player.currentTrack || track, listened);
   renderPage();
@@ -1745,7 +1794,8 @@ async function playTracks(track, list) {
   if (track?.youtubeId) {
     // El vídeo se guarda en la biblioteca y pasa a controlar la barra.
     const listened = listenedSecondsFor(track);
-    await playYouTubeTrack(track, list);
+    const started = await playYouTubeTrack(track, list);
+    if (started === false) return;
     await startHistorySafe(player.currentTrack || track, listened);
     renderPage();
     renderQueue();
@@ -2256,7 +2306,11 @@ router.addEventListener("change", event => {
 // El gestor de reproducción monta el iframe de YouTube bajo demanda: al
 // reproducir un vídeo, al cambiar de pista y al reanudar tras cerrar el panel.
 player.attachExternal = async track => {
+  const requestedId = youtubeVideoIdFrom(track?.youtubeId || track?.id);
   const adapter = await prepareYouTubeEmbed(track);
+  // Si durante la carga el usuario cambió de pista, no pisar el externo nuevo.
+  const currentId = youtubeVideoIdFrom(player.currentTrack?.youtubeId || player.currentTrack?.id);
+  if (requestedId && currentId && requestedId !== currentId) return adapter;
   player.setExternal(adapter);
   return adapter;
 };

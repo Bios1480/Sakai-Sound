@@ -23,6 +23,7 @@ export class PlaybackManager extends EventTarget {
     this.externalState = null;
     // Lo asigna la app para (re)crear el reproductor de YouTube bajo demanda.
     this.attachExternal = null;
+    this.externalRequestToken = 0;
 
     this.audio.addEventListener("timeupdate", () => this.emit("time"));
     this.audio.addEventListener("durationchange", () => this.emit("time"));
@@ -176,8 +177,19 @@ export class PlaybackManager extends EventTarget {
   async playExternal(track, sourceTracks = null, options = {}) {
     const startAt = Number.isFinite(options.startAt) ? Math.max(0, options.startAt) : 0;
     const autoplay = options.autoplay !== false;
+    const token = ++this.externalRequestToken;
+    const trackId = track?.id || null;
     // (Re)monta el iframe: cambia de vídeo si hace falta y reutiliza el actual.
-    if (typeof this.attachExternal === "function") await this.attachExternal(track);
+    if (typeof this.attachExternal === "function") {
+      try {
+        await this.attachExternal(track);
+      } catch (error) {
+        if (token !== this.externalRequestToken) return false; // petición vieja
+        throw error;
+      }
+    }
+    // Respuesta vieja (el usuario saltó a otra pista mientras cargaba): ignorar.
+    if (token !== this.externalRequestToken) return false;
     if (!this.external) throw new Error("El reproductor de YouTube no está disponible.");
 
     if (sourceTracks) {
@@ -189,16 +201,36 @@ export class PlaybackManager extends EventTarget {
     }
 
     this.emit("track", track);
-    if (typeof this.external.seekTo === "function") this.external.seekTo(startAt);
-    if (autoplay) {
-      if (typeof this.external.play === "function") this.external.play();
-      this.externalState = 1;
-    } else {
-      if (typeof this.external.pause === "function") this.external.pause();
-      this.externalState = 2;
+
+    if (startAt > 0 && typeof this.external.seekTo === "function") {
+      const applyStart = (attempt = 0) => {
+        if (token !== this.externalRequestToken) return;
+        const duration = Number(this.external?.duration) || 0;
+        if (duration > 0) {
+          this.external.seekTo(Math.min(startAt, duration));
+          this.emit("time");
+          return;
+        }
+        // Sin duración conocida aún: reintenta breve; si no, aplica el seek igual.
+        if (attempt < 20) { setTimeout(() => applyStart(attempt + 1), 150); return; }
+        try { this.external.seekTo(startAt); } catch { /* ignore */ }
+      };
+      applyStart();
     }
-    this.emit("state");
+
+    if (autoplay) {
+      try {
+        if (typeof this.external.play === "function") this.external.play();
+      } catch {
+        // Autoplay bloqueado/rechazado: no marcar como reproduciendo en falso;
+        // el estado real llegará por onStateChange/polling.
+      }
+    } else if (typeof this.external.pause === "function") {
+      try { this.external.pause(); } catch { /* ignore */ }
+    }
     this.startExternalTicker();
+    this.emit("state");
+    return true;
   }
 
   async playQueued(id, songs) {
