@@ -1110,34 +1110,6 @@ function showYouTubePanel(show = true) {
 
 let youtubePrepareToken = 0;
 
-function waitForYouTubeState(playerInstance, token, timeoutMs = 6000) {
-  return new Promise(resolve => {
-    let settled = false;
-    const finish = () => {
-      if (settled) return;
-      settled = true;
-      clearTimeout(timer);
-      try { playerInstance?.removeEventListener?.("onStateChange", handler); } catch { /* sin oyente */ }
-      resolve();
-    };
-    const timer = setTimeout(finish, timeoutMs);
-    const handler = event => {
-      if (token !== youtubePrepareToken) { finish(); return; }
-      const state = event?.data;
-      if ([YT.PlayerState.PLAYING, YT.PlayerState.PAUSED, YT.PlayerState.BUFFERING, YT.PlayerState.CUED].includes(state)) {
-        finish();
-      }
-    };
-    try { playerInstance?.addEventListener?.("onStateChange", handler); } catch { /* sin API de eventos */ }
-    try {
-      const current = playerInstance?.getPlayerState?.();
-      if ([YT.PlayerState.PLAYING, YT.PlayerState.PAUSED, YT.PlayerState.BUFFERING, YT.PlayerState.CUED].includes(current)) {
-        finish();
-      }
-    } catch { /* ignore */ }
-  });
-}
-
 /**
  * Carga el reproductor de YouTube para el vídeo indicado (o lo reutiliza si ya
  * está cargado) y devuelve el adaptador que usa la barra de reproducción.
@@ -1168,9 +1140,6 @@ async function prepareYouTubeEmbed(track) {
     } catch {
       youtubeEmbedPlayer.loadVideoById(videoId);
     }
-    // Esperar un estado real (playing/buffering/paused/cued) para no marcar
-    // reproducción antes de que YouTube procese el cambio de vídeo.
-    await waitForYouTubeState(youtubeEmbedPlayer, token);
     if (token !== youtubePrepareToken) {
       if (youtubeEmbedPlayer && youtubeLoadedVideoId) return createYouTubeAdapter(youtubeEmbedPlayer, youtubeLoadedVideoId);
       throw new Error(t("error.videoIdInvalid"));

@@ -13,7 +13,7 @@ header('Content-Type: text/html; charset=utf-8');
   <title>Sakai-Sound</title>
   <link rel="stylesheet" href="assets/css/tokens.css?v=8">
   <link rel="stylesheet" href="assets/css/app.css?v=27">
-  <script type="module" src="assets/js/app.js?v=35"></script>
+  <script type="module" src="assets/js/app.js?v=36"></script>
 </head>
 <body>
   <div class="app-shell" id="app">
