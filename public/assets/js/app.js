@@ -30,13 +30,15 @@ youtubeModal.className = "youtube-modal";
 youtubeModal.hidden = true;
 youtubeModal.innerHTML = `<div class="youtube-modal-backdrop" data-close-youtube></div><section class="youtube-modal-dialog" role="dialog" aria-modal="true" aria-label="${t("youtubeModal.aria")}" data-i18n-aria="youtubeModal.aria"><header><strong data-i18n="youtubeModal.title">${t("youtubeModal.title")}</strong><button type="button" class="icon-button" data-close-youtube aria-label="${t("youtubeModal.closeAria")}" data-i18n-aria="youtubeModal.closeAria">×</button></header><p data-i18n="youtubeModal.note">${t("youtubeModal.note")}</p></section>`;
 document.body.append(youtubeModal);
-// Host técnico fuera de pantalla: el iframe IFrame API se mantiene vivo sin
-// obligar al usuario a tocar el reproductor integrado. Sakai controla playback.
+// Host técnico estable: el iframe IFrame API vive aquí siempre (nunca se mueve
+// entre nodos DOM, porque mover iframes recarga/desconecta el reproductor en
+// móvil/WebView). Tamaño real pero fuera de pantalla e invisible al usuario;
+// Sakai-Sound controla la reproducción por PlaybackManager + adapter.
 const youtubeTechMount = document.createElement("div");
 youtubeTechMount.id = "youtube-tech-mount";
 youtubeTechMount.setAttribute("aria-hidden", "true");
-youtubeTechMount.style.cssText = "position:fixed;left:-9999px;top:0;width:2px;height:2px;overflow:hidden;pointer-events:none;opacity:0.01;";
-youtubeTechMount.innerHTML = '<div id="youtube-player-host"><div id="youtube-player-frame"></div></div>';
+youtubeTechMount.style.cssText = "position:fixed;left:-9999px;top:0;width:320px;height:180px;overflow:hidden;pointer-events:none;opacity:0;";
+youtubeTechMount.innerHTML = '<div id="youtube-player-host" style="width:320px;height:180px;"><div id="youtube-player-frame"></div></div>';
 document.body.append(youtubeTechMount);
 
 let songs = [];
@@ -950,24 +952,21 @@ function syncNowPlayingProgress() {
 
 function syncYouTubeSlot() {
   const slot = document.querySelector("#nps-youtube-slot");
-  const host = document.querySelector("#nps-youtube-host");
-  const floatingHost = document.querySelector("#youtube-player-host");
   const modal = document.querySelector("#youtube-player-modal");
   const techMount = document.querySelector("#youtube-tech-mount");
+  const floatingHost = document.querySelector("#youtube-player-host");
   const track = currentTrack();
   const isYT = Boolean(track && (track.origin === "youtube" || track.youtubeId || track.format === "youtube"));
-  if (!slot || !host || !floatingHost) return;
-  if (isNowPlayingOpen() && isYT) {
-    slot.hidden = false;
-    if (floatingHost.parentElement !== host) host.appendChild(floatingHost);
-    if (modal) modal.hidden = true;
-  } else {
-    slot.hidden = true;
-    // Mantener el iframe en un contenedor técnico (renderizado, fuera de pantalla)
-    // para no depender de que el usuario toque el reproductor integrado.
-    if (techMount && floatingHost.parentElement !== techMount) techMount.appendChild(floatingHost);
-    if (modal) modal.hidden = true;
+  // IMPORTANTE: no mover el iframe entre contenedores DOM. Moverlo recarga el
+  // iframe y desconecta el YT.Player (causa raíz de la regresión: controles sin
+  // efecto / "reproductor no disponible" / desync). El host técnico estable es
+  // la única ubicación del iframe; Sakai-Sound controla playback por API.
+  if (techMount && floatingHost && floatingHost.parentElement !== techMount) {
+    techMount.appendChild(floatingHost);
   }
+  if (slot) slot.hidden = true; // no mostrar reproductor integrado
+  if (modal) modal.hidden = true;
+  void isYT;
 }
 
 function openNowPlayingScreen() {
@@ -2271,14 +2270,11 @@ router.addEventListener("change", event => {
   document.querySelector("#main-content").scrollTop = 0;
 });
 
-// El gestor de reproducción monta el iframe de YouTube bajo demanda: al
-// reproducir un vídeo, al cambiar de pista y al reanudar tras cerrar el panel.
+// El gestor de reproducción monta/prepara el iframe de YouTube bajo demanda.
+// Siempre fija el adapter en PlaybackManager; la protección ante respuestas
+// viejas la hace playExternal() con externalRequestToken.
 player.attachExternal = async track => {
-  const requestedId = youtubeVideoIdFrom(track?.youtubeId || track?.id);
   const adapter = await prepareYouTubeEmbed(track);
-  // Si durante la carga el usuario cambió de pista, no pisar el externo nuevo.
-  const currentId = youtubeVideoIdFrom(player.currentTrack?.youtubeId || player.currentTrack?.id);
-  if (requestedId && currentId && requestedId !== currentId) return adapter;
   player.setExternal(adapter);
   return adapter;
 };
